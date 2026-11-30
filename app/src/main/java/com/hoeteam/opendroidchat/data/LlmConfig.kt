@@ -81,7 +81,8 @@ data class Message(
     val isThinkingStreaming: Boolean = false, // 思考内容是否仍在流式传输
     val selectedFile: SelectedFile? = null,
     val reasoningText: String? = null, // 思考内容（reasoning/reasoning_content）
-    val segments: List<McpSegment> = emptyList() // 思考块与 MCP 调用按发生顺序堆叠
+    val segments: List<McpSegment> = emptyList(), // 思考块与 MCP 调用按发生顺序堆叠
+    val isError: Boolean = false // 是否是一条请求错误提示；UI/持久化用字段判断，不再依赖文案
 )
 
 enum class Sender {

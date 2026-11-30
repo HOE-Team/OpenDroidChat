@@ -71,6 +71,7 @@ import com.hoeteam.opendroidchat.ui.screens.AboutScreen
 import com.hoeteam.opendroidchat.ui.screens.LegalScreen
 import com.hoeteam.opendroidchat.ui.screens.LicenseScreen
 import com.hoeteam.opendroidchat.ui.theme.OpenDroidChatTheme
+import com.hoeteam.opendroidchat.viewmodel.ChatPhase
 import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
 import com.hoeteam.opendroidchat.viewmodel.ChatViewModelFactory
 import com.hoeteam.opendroidchat.viewmodel.ThemeViewModel
@@ -306,7 +307,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
     }
     val conversations by conversationsFlow.collectAsState(initial = emptyConversations)
     val activeConversationId by viewModel.activeConversationId.collectAsState()
-    val isGenerating by viewModel.isLoading.collectAsState()
+    val chatPhase by viewModel.phase.collectAsState()
+    val isGenerating = chatPhase != ChatPhase.Idle
     val scope = rememberCoroutineScope()
 
     val screens = listOf(
@@ -410,9 +412,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     viewModel = viewModel,
                     // 从聊天页顶栏展开历史对话抽屉
                     onOpenHistoryDrawer = { scope.launch { drawerState.open() } },
-                    // 允许从 ChatScreen 内部（如配置为空时）导航到通用设置
-                    onNavigateToSettings = { navigateToRootScreen(Destinations.SETTINGS_SCREEN) },
-                    // FIX: 新增导航到模型列表的回调 (用于 EmptyConfigScreen 按钮)
+                    // 空配置时跳转到模型列表
                     onNavigateToModelSettings = { navigateToRootScreen(Destinations.MODEL_SETTINGS) }
                 )
             }
@@ -559,7 +559,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 Content()
             }
         } else {
-            // 竖屏布局：底部 NavigationBar，上方内容
+            // 竖屏布局：底部 NavigationBar，上方内容；键盘弹出时隐藏导航栏
             Scaffold(
                 bottomBar = { NavigationComponent() }
             ) { innerPadding ->

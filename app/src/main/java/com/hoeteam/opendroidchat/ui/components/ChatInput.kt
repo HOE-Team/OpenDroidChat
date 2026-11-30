@@ -45,7 +45,7 @@ fun ChatInput(
     text: String,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
-    isLoading: Boolean,
+    isBusy: Boolean,
     selectedFile: SelectedFile? = null,
     onAddFile: () -> Unit = {},
     onRemoveFile: () -> Unit = {}
@@ -55,14 +55,16 @@ fun ChatInput(
     val addFileInteractionSource = remember { MutableInteractionSource() }
     val isAddPressed by addFileInteractionSource.collectIsPressedAsState()
 
-    val isFabEnabled = (text.isNotBlank() || selectedFile != null) && !isLoading
+    // 请求进行中仍然可以继续打字（准备下一条），只是不能发送。
+    // 这样发送按钮是真正禁用的，不会出现“按钮亮着但点了没反应”。
+    val isFabEnabled = (text.isNotBlank() || selectedFile != null) && !isBusy
 
     val fabScale by animateFloatAsState(
         targetValue = if (isFabPressed) 0.9f else if (isFabEnabled) 1f else 0.85f,
         animationSpec = spring(Spring.DampingRatioMediumBouncy)
     )
     val fabShape by animateDpAsState(
-        targetValue = if (isLoading) 6.dp else 10.dp,
+        targetValue = if (isBusy) 6.dp else 10.dp,
         animationSpec = spring(Spring.DampingRatioLowBouncy)
     )
     val addBtnScale by animateFloatAsState(
@@ -106,7 +108,7 @@ fun ChatInput(
                 IconButton(
                     onClick = onAddFile,
                     interactionSource = addFileInteractionSource,
-                    enabled = !isLoading,
+                    enabled = !isBusy,
                     modifier = Modifier
                         .size(36.dp)
                         .scale(addBtnScale)
@@ -125,13 +127,10 @@ fun ChatInput(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 4.dp),
-                    enabled = !isLoading,
+                    // 请求进行中也可以继续输入草稿，发送按钮会单独禁用
+                    enabled = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = if (isLoading) {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(
@@ -182,7 +181,7 @@ fun ChatInput(
                         ) { onSend() },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isLoading) {
+                    if (isBusy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             color = MaterialTheme.colorScheme.primary,

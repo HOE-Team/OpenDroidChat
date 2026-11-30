@@ -79,7 +79,7 @@ fun MessageBubble(
     onCancelEdit: () -> Unit = {},
     onEdit: () -> Unit = {},
     onRegenerate: () -> Unit = {},
-    isLoading: Boolean = false
+    isGenerating: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,28 +87,28 @@ fun MessageBubble(
 
     val isUser = message.sender == Sender.USER
 
-    // 只依赖文本本身，流式刷新时不会因为其他字段变化而重复拼接
-    val copyableText = remember(message.text, message.segments) {
-        buildString {
-            message.segments.filterIsInstance<McpSegment.Text>().forEach { seg ->
-                if (seg.text.isNotBlank()) {
-                    append(seg.text)
-                    append("\n\n")
-                }
+    // 复制文本只在真正点击复制时拼接。旧实现每次流式重组都会把整段消息
+    // 重新拼一遍，长回答下是纯粹的主线程浪费。
+    fun buildCopyableText(): String = buildString {
+        message.segments.filterIsInstance<McpSegment.Text>().forEach { seg ->
+            if (seg.text.isNotBlank()) {
+                append(seg.text)
+                append("\n\n")
             }
-            append(message.text)
-        }.trim()
-    }
+        }
+        append(message.text)
+    }.trim()
+
     val bubbleColor = when {
         isEditing -> MaterialTheme.colorScheme.surfaceContainerHigh
         isUser -> MaterialTheme.colorScheme.primary
-        message.text.contains("LLM 响应出错") -> MaterialTheme.colorScheme.errorContainer
+        message.isError -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val textColor = when {
         isEditing -> MaterialTheme.colorScheme.onSurfaceVariant
         isUser -> MaterialTheme.colorScheme.onPrimary
-        message.text.contains("LLM 响应出错") -> MaterialTheme.colorScheme.onErrorContainer
+        message.isError -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -167,7 +167,7 @@ fun MessageBubble(
                                 }
                                 TextButton(
                                     onClick = onSaveEdit,
-                                    enabled = editingText.isNotBlank() && !isLoading
+                                    enabled = editingText.isNotBlank() && !isGenerating
                                 ) {
                                     Text(stringResource(com.hoeteam.opendroidchat.R.string.message_edit_save))
                                 }
@@ -230,6 +230,32 @@ fun MessageBubble(
                                 retainState = true
                             )
                         }
+
+                        // 等待首个 token：状态直接放在气泡内，不再额外插入列表 item。
+                        // 列表 item 数只在用户发送消息时变化，避免“加载指示器出现/消失”
+                        // 把整个列表顶来顶去。
+                        if (message.isStreaming &&
+                            message.text.isBlank() &&
+                            message.reasoningText.isNullOrBlank() &&
+                            message.segments.isEmpty()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(com.hoeteam.opendroidchat.R.string.loading_waiting_for_response),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -241,7 +267,7 @@ fun MessageBubble(
                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
             ) {
                 // 用户消息：编辑按钮（点击后变为输入框进行修改/重写）
-                if (isUser && !isEditing && !isLoading) {
+                if (isUser && !isEditing && !isGenerating && !message.isError) {
                     MessageActionIconButton(
                         onClick = onEdit
                     ) {
@@ -254,7 +280,7 @@ fun MessageBubble(
                 }
 
                 // AI 消息：重新生成按钮
-                if (!isUser && !message.text.contains("LLM 响应出错") && !isLoading) {
+                if (!isUser && !message.isError && !isGenerating) {
                     MessageActionIconButton(
                         onClick = onRegenerate
                     ) {
@@ -270,7 +296,7 @@ fun MessageBubble(
                 MessageActionIconButton(
                     onClick = {
                         scope.launch {
-                            copyToClipboard(context, copyableText)
+                            copyToClipboard(context, buildCopyableText())
                             copyState = CopyState.Copied
                             delay(2000)
                             copyState = CopyState.Idle

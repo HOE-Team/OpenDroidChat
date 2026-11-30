@@ -14,7 +14,6 @@
     <string name="chat_send">发送</string>
     <string name="chat_ai_disclaimer">回答由AI生成，仅供参考</string>
     <string name="chat_remove_file">移除文件</string>
-    <string name="chat_scroll_to_bottom">到底部</string>
     <string name="chat_file_read_error">无法读取该文件或文件类型不支持</string>
     <string name="chat_retry">重试</string>
     <string name="chat_new_conversation">新建对话</string>

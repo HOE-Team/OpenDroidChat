@@ -9,10 +9,12 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hoeteam.opendroidchat.data.*
-import com.hoeteam.opendroidchat.network.ChatResult
 import com.hoeteam.opendroidchat.network.LlmApiService
-import com.hoeteam.opendroidchat.network.StreamChunk
 import com.hoeteam.opendroidchat.network.ToolCallMarkup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -20,12 +22,31 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 /**
- * 错误信息携带重试所需的数据
+ * 一次聊天请求所处阶段。
+ *
+ * 以前用 isLoading / isResponding 两个布尔量，UI 和 ViewModel 各取一个，
+ * 结果就是“按钮亮着但点了没反应”“流式还没结束就能编辑/重发”。
+ * 现在所有并发保护、输入框、操作按钮都只读这一个状态。
  */
-data class ApiErrorState(
-    val message: String,
-    val lastApiMessages: List<ApiMessage> // 重试时需要的 API 消息
-)
+enum class ChatPhase {
+    Idle,
+    Preparing, // 已发出请求，还没收到第一个 chunk
+    Thinking,  // 正在接收思考内容
+    Streaming, // 正在接收正文
+    Tooling    // 正在执行 MCP 工具
+}
+
+/** 当前模型配置的加载状态：区分“还没读到”和“确实没有配置模型” */
+sealed interface ModelState {
+    data object Loading : ModelState
+    data object Missing : ModelState
+    data class Ready(val model: LlmModel) : ModelState
+}
+
+/** 一次性 UI 事件。用 Channel 发送，不会阻塞请求协程。 */
+sealed interface ChatEvent {
+    data class Error(val message: String, val canRetry: Boolean) : ChatEvent
+}
 
 class ChatViewModel(
     private val apiService: LlmApiService,
@@ -34,17 +55,26 @@ class ChatViewModel(
 ) : ViewModel() {
 
     // ------------------- UI 状态 -------------------
-    // 使用 Eagerly 策略让数据在 ViewModel 创建时立即开始加载，
-    // 避免导航切换时因 WhileSubscribed 超时导致重新加载和解密
+    // modelState 明确区分“DataStore 还没读完”和“确实没有配置模型”，
+    // 这样 ChatScreen 冷启动时不会先闪一下空配置页。
+    // WhileSubscribed：没有界面订阅时停止下游收集，避免设置写入牵连聊天页重组。
+    val modelState: StateFlow<ModelState> = settingsRepository.currentModelFlow
+        .map { model ->
+            if (model == null) ModelState.Missing else ModelState.Ready(model)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ModelState.Loading
+        )
 
-    // WhileSubscribed：没有界面订阅时停止下游收集。
-    // 用 Eagerly 的话，后台标签页（例如设置页或应用在后台）也会跟着
-    // DataStore 的每次写入重新发数据、重组界面，造成全局卡顿。
-    val currentModel: StateFlow<LlmModel?> = settingsRepository.currentModelFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = null
-    )
+    val currentModel: StateFlow<LlmModel?> = modelState
+        .map { (it as? ModelState.Ready)?.model }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
 
     val allModels: StateFlow<List<LlmModel>> = settingsRepository.allModelsFlow.stateIn(
         scope = viewModelScope,
@@ -64,17 +94,21 @@ class ChatViewModel(
     private val _inputText = MutableStateFlow("")
     val inputText: StateFlow<String> = _inputText.asStateFlow()
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
     /**
-     * 是否已开始输出正文。
-     *
-     * 思考阶段输入框保持可用（此前思考期间无法操作，观感上就像卡住了），
-     * 一旦出现正文就要禁用输入/发送，避免重复提交。
+     * 当前请求阶段。所有“能不能发送 / 能不能编辑 / 能不能切会话”的判断
+     * 都只读这一个值，避免两个布尔量不同步。
      */
-    private val _isResponding = MutableStateFlow(false)
-    val isResponding: StateFlow<Boolean> = _isResponding.asStateFlow()
+    private val _phase = MutableStateFlow(ChatPhase.Idle)
+    val phase: StateFlow<ChatPhase> = _phase.asStateFlow()
+
+    private var generationJob: Job? = null
+
+    private val isBusy: Boolean
+        get() = _phase.value != ChatPhase.Idle
+
+    /** 优先读 modelState，避免 currentModel 的 initial null 在首帧造成误判 */
+    private val activeModel: LlmModel?
+        get() = (modelState.value as? ModelState.Ready)?.model ?: currentModel.value
 
     // ------------------- 聊天内的思考 / MCP 快捷开关 -------------------
 
@@ -114,8 +148,8 @@ class ChatViewModel(
         _thinkingEnabled.value = enabled
         // 开启时如果没有覆盖值，用模型默认强度兜底
         if (enabled && _reasoningEffort.value == null) {
-            _reasoningEffort.value = currentModel.value?.reasoningEffort
-                ?: currentModel.value?.reasoningEffortOptions?.firstOrNull()
+            _reasoningEffort.value = activeModel?.reasoningEffort
+                ?: activeModel?.reasoningEffortOptions?.firstOrNull()
         }
     }
 
@@ -127,9 +161,20 @@ class ChatViewModel(
         _mcpEnabled.value = enabled
     }
 
-    // 错误状态：携带重试所需数据
-    private val _errorState = MutableSharedFlow<ApiErrorState>()
-    val errorState: SharedFlow<ApiErrorState> = _errorState.asSharedFlow()
+    // 一次性事件：用带缓冲的 Channel，发送端永远不会被 Snackbar 的显示时长阻塞。
+    private val _events = Channel<ChatEvent>(Channel.BUFFERED)
+    val events: Flow<ChatEvent> = _events.receiveAsFlow()
+
+    private fun postError(message: String, canRetry: Boolean) {
+        _events.trySend(ChatEvent.Error(message = message, canRetry = canRetry))
+    }
+
+    // 一次请求开始时通知列表做一次“定位到最新”的滚动。
+    // 覆盖发送、重试、重新生成、编辑后重发；整个聊天页只有这一处会触发
+    // 程序化滚动。流式输出期间不再滚动：助手消息已经在 index 0，
+    // reverseLayout 会让它随着内容增长保持贴底。
+    private val _scrollToLatest = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val scrollToLatest: SharedFlow<Unit> = _scrollToLatest.asSharedFlow()
 
     // 文件选择状态
     private val _selectedFile = MutableStateFlow<SelectedFile?>(null)
@@ -190,8 +235,8 @@ class ChatViewModel(
      * 开始编辑某条用户消息
      */
     fun startEditing(messageId: Long) {
+        if (isBusy) return
         val msg = _messages.value.find { it.id == messageId } ?: return
-        if (_isLoading.value) return
         _editingMessageId.value = messageId
         _editingText.value = msg.text
     }
@@ -209,9 +254,10 @@ class ChatViewModel(
      * 保存用户消息的修改，并截断其后内容重新发送给大语言模型
      */
     fun saveEditedMessage(messageId: Long) {
-        val currentModel = currentModel.value ?: return
+        if (isBusy) return
+        val model = activeModel ?: return
         val newText = _editingText.value.trim()
-        if (newText.isBlank() || _isLoading.value) return
+        if (newText.isBlank()) return
 
         val idx = _messages.value.indexOfFirst { it.id == messageId }
         if (idx < 0) return
@@ -225,108 +271,107 @@ class ChatViewModel(
 
         _editingMessageId.value = null
         _editingText.value = ""
-        _isLoading.value = true
-        _isResponding.value = false
         // 截断后的对话已经是新的历史版本，先保存再请求
         persistActiveConversation()
 
-        viewModelScope.launch {
-            val apiMessages = buildApiMessages()
-            if (apiMessages.isEmpty()) {
-                _isLoading.value = false
-                return@launch
-            }
-            lastApiMessages = apiMessages
-            executeChatRequest(currentModel, apiMessages)
-        }
+        val apiMessages = buildApiMessages()
+        launchRequest(model, apiMessages)
     }
 
     /**
      * 让大语言模型重新生成指定 AI 消息（移除该消息及其后内容后重新请求）
      */
     fun regenerateMessage(messageId: Long) {
-        val currentModel = currentModel.value ?: return
-        if (_isLoading.value) return
+        if (isBusy) return
+        val model = activeModel ?: return
 
         val idx = _messages.value.indexOfFirst { it.id == messageId }
         if (idx < 0) return
 
         // 移除该 AI 消息及其后所有消息，保留其前内容
         _messages.update { list -> list.subList(0, idx) }
-        _isLoading.value = true
-        _isResponding.value = false
         persistActiveConversation()
 
-        viewModelScope.launch {
-            val apiMessages = buildApiMessages()
-            if (apiMessages.isEmpty()) {
-                _isLoading.value = false
-                return@launch
-            }
-            lastApiMessages = apiMessages
-            executeChatRequest(currentModel, apiMessages)
-        }
+        val apiMessages = buildApiMessages()
+        launchRequest(model, apiMessages)
     }
 
     /**
      * 重试最后一次 API 调用
      */
     fun retryLastRequest() {
-        val currentModel = currentModel.value ?: return
+        if (isBusy) return
+        val model = activeModel ?: return
         val cachedMessages = lastApiMessages
         if (cachedMessages.isEmpty()) return
 
-        // 移除最后一条错误消息
+        // 移除最后一条错误消息；错误用字段标记，不再靠文案判断
         _messages.update { list ->
-            if (list.isNotEmpty() && list.last().text.contains("LLM API 响应出错")) {
+            val last = list.lastOrNull()
+            if (last != null && (last.isError || last.text.contains(Conversation.ERROR_MARKER))) {
                 list.dropLast(1)
             } else {
                 list
             }
         }
 
-        _isLoading.value = true
-        _isResponding.value = false
-        viewModelScope.launch {
-            executeChatRequest(currentModel, cachedMessages)
-        }
+        launchRequest(model, cachedMessages)
     }
 
     fun sendMessage() {
-        _isResponding.value = false
-        val currentModel = currentModel.value
-        val currentText = _inputText.value.trim()
-        val currentFile = _selectedFile.value
+        if (isBusy) return
+        val model = activeModel
+        val text = _inputText.value.trim()
+        val file = _selectedFile.value
 
-        if (currentModel == null || currentModel.apiKey.isBlank() || currentModel.modelName.isBlank()) {
-            viewModelScope.launch {
-                _errorState.emit(ApiErrorState("请先配置有效的 LLM API 实例！", emptyList()))
-            }
+        if (model == null || model.apiKey.isBlank() || model.modelName.isBlank()) {
+            postError("请先配置有效的 LLM API 实例！", canRetry = false)
             return
         }
-
-        if (currentText.isBlank() && currentFile == null || _isLoading.value) return
-        if (currentText.isBlank() && currentFile == null) return
+        if (text.isBlank() && file == null) return
 
         // 用户消息只保存文本本身，不包含文件内容
         val userMessage = Message(
             id = nextMessageId(),
-            text = currentText,
+            text = text,
             sender = Sender.USER,
-            selectedFile = currentFile
+            selectedFile = file
         )
         _messages.update { it + userMessage }
         _inputText.value = ""
         _selectedFile.value = null
-        _isLoading.value = true
         // 立即落盘：即使随后请求失败或进程被杀，用户的输入也不会丢
         persistActiveConversation()
 
-        viewModelScope.launch {
-            val apiMessages = buildApiMessages()
-            lastApiMessages = apiMessages
-            executeChatRequest(currentModel, apiMessages)
+        launchRequest(model, buildApiMessages())
+    }
+
+    /**
+     * 统一发起一次请求：先建立助手占位消息，再把阶段切到 Preparing。
+     *
+     * 占位消息从请求开始就存在，所以列表的 item 数量只在“用户发送”时变化，
+     * 不会因为“加载指示器出现/消失”而抖动；流式期间只改这一条消息的内容。
+     */
+    private fun launchRequest(baseModel: LlmModel, apiMessages: List<ApiMessage>) {
+        if (apiMessages.isEmpty()) {
+            postError("没有可发送的消息", canRetry = false)
+            return
         }
+        if (isBusy) return
+
+        cancelEditing()
+        lastApiMessages = apiMessages
+        _phase.value = ChatPhase.Preparing
+        generationJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                executeChatRequest(baseModel, apiMessages)
+            } finally {
+                generationJob = null
+            }
+        }.also { it.start() }
+        // 占位消息已经在 executeChatRequest 里同步插入，现在请求列表定位一次。
+        // 用户发送时这里会直接对准新消息；流式期间不会再有第二次滚动。
+        _scrollToLatest.tryEmit(Unit)
     }
 
     /**
@@ -334,7 +379,7 @@ class ChatViewModel(
      */
     private fun buildApiMessages(): List<ApiMessage> {
         return _messages.value
-            .filter { !it.text.contains("LLM API 响应出错") }
+            .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
             .mapNotNull { msg ->
                 val apiContent = when {
                     msg.selectedFile != null -> buildUserMessageText(msg.text, msg.selectedFile)
@@ -364,13 +409,27 @@ class ChatViewModel(
     }
 
     /**
-     * 执行聊天请求（流式/非流式 / MCP 工具调用）
+     * 执行聊天请求（流式/非流式 / MCP 工具调用）。
+     *
+     * 统一在这里创建助手占位消息、处理异常、复位阶段并落盘：
+     * 子方法只负责“把结果写进占位消息”，不再各自 append/emit/finally。
      */
     private suspend fun executeChatRequest(baseModel: LlmModel, apiMessages: List<ApiMessage>) {
+        val assistantId = nextMessageId()
+        appendMessage(
+            Message(
+                id = assistantId,
+                text = "",
+                sender = Sender.LLM,
+                isStreaming = true
+            )
+        )
+
         // 聊天页顶部的 Chips 可以在本次会话中临时开关思考 / MCP，
         // 这里把覆盖值应用到请求所用的模型配置上，不改动已保存的设置
-        val currentModel = baseModel.copy(
-            enableThinking = if (_thinkingEnabled.value) baseModel.enableThinking else false,
+        val requestModel = baseModel.copy(
+            // 聊天页 Chip 是唯一运行时开关；模型配置里的旧布尔值不再参与决策。
+            enableThinking = _thinkingEnabled.value && baseModel.supportsThinking,
             reasoningEffort = when {
                 !_thinkingEnabled.value -> null
                 _reasoningEffort.value != null -> _reasoningEffort.value
@@ -382,257 +441,237 @@ class ChatViewModel(
         } else {
             emptyList()
         }
-        if (currentModel.enableMcp && enabledServers.isNotEmpty()) {
-            executeMcpRequest(currentModel, apiMessages, enabledServers)
-            return
-        }
-        if (currentModel.useStream) {
-            executeStreamingRequest(currentModel, apiMessages)
-        } else {
-            executeNonStreamingRequest(currentModel, apiMessages)
+
+        try {
+            if (enabledServers.isNotEmpty()) {
+                executeMcpRequest(requestModel, apiMessages, enabledServers, assistantId)
+            } else if (requestModel.useStream) {
+                executeStreamingRequest(requestModel, apiMessages, assistantId)
+            } else {
+                executeNonStreamingRequest(requestModel, apiMessages, assistantId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val errorText = "LLM API 响应出错: ${e.message ?: "未知错误"}"
+            updateMessageById(assistantId) {
+                it.copy(
+                    text = errorText,
+                    isError = true,
+                    isStreaming = false,
+                    isThinkingStreaming = false
+                )
+            }
+            postError(
+                message = "API 调用失败：${e.localizedMessage ?: e.message ?: "未知错误"}",
+                canRetry = true
+            )
+        } finally {
+            updateMessageById(assistantId) {
+                it.copy(isStreaming = false, isThinkingStreaming = false)
+            }
+            _phase.value = ChatPhase.Idle
+            // 一次问答结束后保存会话（流式过程中不写盘，避免频繁 IO）
+            persistActiveConversation()
         }
     }
 
     private suspend fun executeMcpRequest(
         currentModel: LlmModel,
         apiMessages: List<ApiMessage>,
-        mcpServers: List<McpServer>
+        mcpServers: List<McpServer>,
+        assistantId: Long
     ) {
         val useStream = currentModel.useStream
-        val msgId = nextMessageId()
 
-        // 先插入占位消息：流式模式用于打字机效果；同时用于展示 MCP 调用容器（含加载转圈）
-        appendMessage(Message(id = msgId, text = "", sender = Sender.LLM, isStreaming = useStream))
+        // 只保存“当前一轮”的思考：工具开始时固化进 segments 并清空。
+        // 之前用跨轮累加的 StringBuilder，下一轮会把上一轮思考再拼回 reasoningText，
+        // 界面上就会重复出现大段思考内容。
+        val roundReasoning = StringBuilder()
 
-        // MCP 流式同样按增量下发思考片段，这里需要自己累加
-        val mcpReasoning = StringBuilder()
-
-        try {
-            val result = apiService.sendChatWithMcp(
-                apiMessages, currentModel, mcpServers,
-                stream = useStream,
-                onChunk = { content: String, reasoningText: String? ->
-                    if (!reasoningText.isNullOrEmpty()) mcpReasoning.append(reasoningText)
-                    val aggregatedReasoning = mcpReasoning.toString().ifEmpty { null }
-                    updateMessageById(msgId) { m ->
-                        m.copy(
-                            text = if (content.isEmpty()) m.text else m.text + content,
-                            reasoningText = aggregatedReasoning ?: m.reasoningText,
-                            isStreaming = true,
-                            // 开始输出正文时思考已经结束，避免思考块一直显示“思考中…”
-                            isThinkingStreaming = when {
-                                reasoningText != null -> reasoningText.isNotBlank()
-                                content.isNotEmpty() -> false
-                                else -> m.isThinkingStreaming
-                            }
+        val result = apiService.sendChatWithMcp(
+            apiMessages, currentModel, mcpServers,
+            stream = useStream,
+            onChunk = { content: String, reasoningText: String? ->
+                if (!reasoningText.isNullOrEmpty()) {
+                    roundReasoning.append(reasoningText)
+                    _phase.value = ChatPhase.Thinking
+                }
+                if (content.isNotEmpty()) {
+                    _phase.value = ChatPhase.Streaming
+                }
+                val aggregatedReasoning = roundReasoning.toString().ifEmpty { null }
+                updateMessageById(assistantId) { m ->
+                    m.copy(
+                        text = if (content.isEmpty()) m.text else m.text + content,
+                        reasoningText = aggregatedReasoning ?: m.reasoningText,
+                        isStreaming = true,
+                        // 开始输出正文时思考已经结束，避免思考块一直显示“思考中…”
+                        isThinkingStreaming = when {
+                            reasoningText != null -> reasoningText.isNotBlank()
+                            content.isNotEmpty() -> false
+                            else -> m.isThinkingStreaming
+                        }
+                    )
+                }
+            },
+            onToolStart = { serverName: String, toolName: String ->
+                _phase.value = ChatPhase.Tooling
+                // 本轮思考已经写进消息，下一轮从空开始
+                roundReasoning.clear()
+                updateMessageById(assistantId) { m ->
+                    val segments = m.segments.toMutableList()
+                    if (!m.reasoningText.isNullOrBlank()) {
+                        segments += McpSegment.Thinking(m.reasoningText)
+                    }
+                    // 把调用前已经输出的正文也固化到分段中，保证
+                    // 「正文 → 工具调用 → 后续正文」的显示顺序不被破坏。
+                    val visibleText = ToolCallMarkup.stripMarkup(m.text)
+                    if (visibleText.isNotBlank()) {
+                        segments += McpSegment.Text(visibleText)
+                    }
+                    val last = segments.lastOrNull()
+                    if (last is McpSegment.Calls) {
+                        segments[segments.size - 1] = McpSegment.Calls(
+                            last.calls + McpCallInfo(serverName = serverName, toolName = toolName, durationMs = 0, pending = true)
+                        )
+                    } else {
+                        segments += McpSegment.Calls(
+                            listOf(McpCallInfo(serverName = serverName, toolName = toolName, durationMs = 0, pending = true))
                         )
                     }
-                },
-                onToolStart = { serverName: String, toolName: String ->
-                    // 工具调用开始：在 MCP 容器中追加一条"进行中"记录（显示加载转圈）
-                    _messages.update { list ->
-                        list.map { m ->
-                            if (m.id == msgId) {
-                                val segments = m.segments.toMutableList()
-                                if (!m.reasoningText.isNullOrBlank()) {
-                                    segments += McpSegment.Thinking(m.reasoningText)
-                                }
-                                // 把调用前已经输出的正文也固化到分段中，保证
-                                // 「正文 → 工具调用 → 后续正文」的显示顺序不被破坏。
-                                // 再清一次标记，避免流式阶段漏掉的工具语法残留在分段里
-                                val visibleText = ToolCallMarkup.stripMarkup(m.text)
-                                if (visibleText.isNotBlank()) {
-                                    segments += McpSegment.Text(visibleText)
-                                }
-                                val last = segments.lastOrNull()
-                                if (last is McpSegment.Calls) {
-                                    segments[segments.size - 1] = McpSegment.Calls(
-                                        last.calls + McpCallInfo(serverName = serverName, toolName = toolName, durationMs = 0, pending = true)
-                                    )
-                                } else {
-                                    segments += McpSegment.Calls(
-                                        listOf(McpCallInfo(serverName = serverName, toolName = toolName, durationMs = 0, pending = true))
-                                    )
-                                }
-                                m.copy(
-                                    reasoningText = null,
-                                    isThinkingStreaming = false,
-                                    text = "",
-                                    segments = segments
-                                )
-                            } else m
+                    m.copy(
+                        reasoningText = null,
+                        isThinkingStreaming = false,
+                        text = "",
+                        segments = segments
+                    )
+                }
+            },
+            onToolComplete = { completed: McpCallInfo ->
+                // 工具调用完成：将“进行中”的调用替换为完成状态（立即显示）
+                _phase.value = ChatPhase.Preparing
+                updateMessageById(assistantId) { m ->
+                    var replaced = false
+                    val newSegments = m.segments.map { seg ->
+                        if (replaced) seg
+                        else when (seg) {
+                            is McpSegment.Thinking -> seg
+                            is McpSegment.Text -> seg
+                            is McpSegment.Calls -> McpSegment.Calls(seg.calls.map { call ->
+                                if (!replaced && call.pending) {
+                                    replaced = true
+                                    completed
+                                } else call
+                            })
                         }
                     }
-                },
-                onToolComplete = { completed: McpCallInfo ->
-                    // 工具调用完成：将"进行中"的调用替换为完成状态（立即显示）
-                    updateMessageById(msgId) { m ->
-                        var replaced = false
-                        val newSegments = m.segments.map { seg ->
-                            if (replaced) seg
-                            else when (seg) {
-                                is McpSegment.Thinking -> seg
-                                is McpSegment.Text -> seg
-                                is McpSegment.Calls -> McpSegment.Calls(seg.calls.map { call ->
-                                    if (!replaced && call.pending) {
-                                        replaced = true
-                                        completed
-                                    } else call
-                                })
-                            }
-                        }
-                        m.copy(segments = newSegments)
-                    }
-                },
+                    m.copy(segments = newSegments)
+                }
+            },
+        )
+
+        // 最终化消息：用最终结果替换“进行中”的调用信息，保留分段顺序
+        updateMessageById(assistantId) { m ->
+            val finalCalls = result.mcpCalls
+            var callIdx = 0
+            val finalizedSegments = m.segments.map { seg ->
+                when (seg) {
+                    is McpSegment.Thinking -> seg
+                    is McpSegment.Text -> seg
+                    is McpSegment.Calls -> McpSegment.Calls(seg.calls.map { call ->
+                        if (call.pending && callIdx < finalCalls.size) {
+                            val f = finalCalls[callIdx]
+                            callIdx++
+                            f
+                        } else call
+                    })
+                }
+            }
+            val finalText = ToolCallMarkup.stripMarkup(
+                result.content.ifBlank { m.text }
             )
-            // 最终化消息
-            updateMessageById(msgId) { m ->
-                    run {
-                        // 用最终结果替换"进行中"的调用信息，保留分段顺序
-                        val finalCalls = result.mcpCalls
-                        var callIdx = 0
-                        val finalizedSegments = m.segments.map { seg ->
-                            when (seg) {
-                                is McpSegment.Thinking -> seg
-                                is McpSegment.Text -> seg
-                                is McpSegment.Calls -> McpSegment.Calls(seg.calls.map { call ->
-                                    if (call.pending && callIdx < finalCalls.size) {
-                                        val f = finalCalls[callIdx]
-                                        callIdx++
-                                        f
-                                    } else call
-                                })
-                            }
-                        }
-                        val finalText = ToolCallMarkup.stripMarkup(
-                            result.content.ifBlank { m.text }
-                        )
-                        m.copy(
-                            // 工具执行完但模型没有返回文本时给出明确提示，避免“回复停住”
-                            text = finalText.ifBlank {
-                                if (finalizedSegments.any { it is McpSegment.Calls }) {
-                                    "（工具调用已完成，但模型没有返回内容，可尝试重新生成）"
-                                } else {
-                                    ""
-                                }
-                            },
-                            reasoningText = result.reasoningText,
-                            isStreaming = false,
-                            isThinkingStreaming = false,
-                            segments = finalizedSegments
-                        )
+            m.copy(
+                // 工具执行完但模型没有返回文本时给出明确提示，避免“回复停住”
+                text = finalText.ifBlank {
+                    if (finalizedSegments.any { it is McpSegment.Calls }) {
+                        "（工具调用已完成，但模型没有返回内容，可尝试重新生成）"
+                    } else {
+                        ""
                     }
-            }
-        } catch (e: Exception) {
-            val errorMessage = "LLM API 响应出错: ${e.message ?: "未知错误"}"
-            updateMessageById(msgId) {
-                it.copy(text = errorMessage, isStreaming = false, isThinkingStreaming = false)
-            }
-            _errorState.emit(ApiErrorState("API 调用失败：${e.localizedMessage}", apiMessages))
-        } finally {
-            _isLoading.value = false
-            // 一次问答结束后保存会话（流式过程中不写盘，避免频繁 IO）
-            persistActiveConversation()
+                },
+                reasoningText = result.reasoningText,
+                isStreaming = false,
+                isThinkingStreaming = false,
+                segments = finalizedSegments
+            )
         }
     }
 
-    private suspend fun executeStreamingRequest(currentModel: LlmModel, apiMessages: List<ApiMessage>) {
-        val llmMessageId = nextMessageId()
-        val initialLlmMessage = Message(
-            id = llmMessageId,
-            text = "",
-            sender = Sender.LLM,
-            isStreaming = true
-        )
-        appendMessage(initialLlmMessage)
-
+    private suspend fun executeStreamingRequest(
+        currentModel: LlmModel,
+        apiMessages: List<ApiMessage>,
+        assistantId: Long
+    ) {
         // 不在这里累积全文：每次都用增量追加到消息里，避免长回答时反复复制整段文本
         // 思考内容按片段累加：服务端每个 chunk 只带新增的那段
         val reasoningBuilder = StringBuilder()
         var isThinkingStreaming = false
         val shouldIgnoreThinking = !currentModel.enableThinking
-        var hasError = false
 
-        try {
-            apiService.sendChatStream(
-                apiMessages,
-                currentModel,
-                throttleMillis = LlmApiService.STREAM_THROTTLE_MS
+        apiService.sendChatStream(
+            apiMessages,
+            currentModel,
+            throttleMillis = LlmApiService.STREAM_THROTTLE_MS
+        ).collect { chunk ->
+            if (!shouldIgnoreThinking && !chunk.reasoningText.isNullOrEmpty()) {
+                reasoningBuilder.append(chunk.reasoningText)
+                isThinkingStreaming = true
+                _phase.value = ChatPhase.Thinking
+            }
+            if (chunk.content.isNotEmpty()) {
+                isThinkingStreaming = false
+                _phase.value = ChatPhase.Streaming
+            }
+
+            appendMessageChunk(
+                id = assistantId,
+                content = chunk.content,
+                reasoningText = if (shouldIgnoreThinking) {
+                    null
+                } else {
+                    reasoningBuilder.toString().ifEmpty { null }
+                },
+                isThinkingStreaming = isThinkingStreaming
             )
-                .catch { e ->
-                    hasError = true
-                    val errorMessage = "LLM API 响应出错: ${e.message ?: "未知错误"}"
-                    updateMessageText(llmMessageId, errorMessage, isStreaming = false)
-                    _errorState.emit(ApiErrorState("API 调用失败：${e.localizedMessage}", apiMessages))
-                    _isLoading.value = false
-                }
-                .collect { chunk ->
-                    if (hasError) return@collect
+        }
 
-                    if (chunk.content.isNotEmpty()) {
-                        // 首个正文到达：结束思考态并锁定输入框，避免重复发送
-                        _isLoading.value = false
-                        _isResponding.value = true
-                    }
-
-                    // reasoningText 现在是「本次新增」片段，需要累加，不能整体覆盖
-                    if (!shouldIgnoreThinking && !chunk.reasoningText.isNullOrEmpty()) {
-                        reasoningBuilder.append(chunk.reasoningText)
-                        isThinkingStreaming = true
-                    }
-                    if (chunk.content.isNotEmpty()) {
-                        isThinkingStreaming = false
-                    }
-
-                    appendMessageChunk(
-                        id = llmMessageId,
-                        content = chunk.content,
-                        reasoningText = if (shouldIgnoreThinking) {
-                            null
-                        } else {
-                            reasoningBuilder.toString().ifEmpty { null }
-                        },
-                        isThinkingStreaming = isThinkingStreaming
-                    )
-                }
-
-            if (!hasError) {
-                updateMessageById(llmMessageId) { m ->
-                    m.copy(isStreaming = false, isThinkingStreaming = false)
-                }
+        // 流结束却什么也没收到：给一条明确提示，避免留下空气泡
+        updateMessageById(assistantId) { message ->
+            if (message.text.isBlank() &&
+                message.reasoningText.isNullOrBlank() &&
+                message.segments.isEmpty()
+            ) {
+                message.copy(text = "未能获取到 LLM API 响应。")
+            } else {
+                message
             }
-        } catch (e: Exception) {
-            if (!hasError) {
-                val errorMessage = "LLM API 响应出错: ${e.message ?: "未知错误"}"
-                updateMessageText(llmMessageId, errorMessage, isStreaming = false)
-                _errorState.emit(ApiErrorState("API 调用失败：${e.localizedMessage}", apiMessages))
-            }
-        } finally {
-            _isLoading.value = false
-            _isResponding.value = false
-            persistActiveConversation()
         }
     }
 
-    private suspend fun executeNonStreamingRequest(currentModel: LlmModel, apiMessages: List<ApiMessage>) {
-        try {
-            val result = apiService.sendChat(apiMessages, currentModel)
-            val llmMessage = Message(
-                id = nextMessageId(),
+    private suspend fun executeNonStreamingRequest(
+        currentModel: LlmModel,
+        apiMessages: List<ApiMessage>,
+        assistantId: Long
+    ) {
+        val result = apiService.sendChat(apiMessages, currentModel)
+        updateMessageById(assistantId) {
+            it.copy(
                 text = result.content,
-                sender = Sender.LLM,
-                reasoningText = result.reasoningText
+                reasoningText = result.reasoningText,
+                isStreaming = false,
+                isThinkingStreaming = false
             )
-            appendMessage(llmMessage)
-        } catch (e: Exception) {
-            val errorMessage = "LLM API 响应出错: ${e.message ?: "未知错误"}"
-            val errorMsgForUi = Message(id = nextMessageId(), text = errorMessage, sender = Sender.LLM)
-            appendMessage(errorMsgForUi)
-            _errorState.emit(ApiErrorState("API 调用失败：${e.localizedMessage}", apiMessages))
-        } finally {
-            _isLoading.value = false
-            _isResponding.value = false
-            persistActiveConversation()
         }
     }
 
@@ -644,11 +683,6 @@ class ChatViewModel(
             "$text\n\n以下文件内容：\n文件名：${file.fileName}\n```\n${file.content}\n```"
         }
         return fileInfo
-    }
-
-    // 更新单条消息：直接定位索引后复制该条，避免每条 chunk 都重建整张列表
-    private fun updateMessageText(id: Long, newText: String, isStreaming: Boolean) {
-        updateMessageById(id) { it.copy(text = newText, isStreaming = isStreaming) }
     }
 
     /** 追加一条消息：复制原列表后 add，避免 update{} 的整表映射 */
@@ -693,6 +727,7 @@ class ChatViewModel(
      * 新建对话：先把当前会话保存到历史记录，再清空界面开始新的对话
      */
     fun clearChat() {
+        if (isBusy) return
         persistActiveConversation()
         resetConversationState()
     }
@@ -735,7 +770,7 @@ class ChatViewModel(
      * 打开一条历史对话：恢复其消息列表，之后可以直接继续发送消息。
      */
     fun openConversation(conversationId: String) {
-        if (_isLoading.value) return
+        if (isBusy) return
         viewModelScope.launch {
             val conversation = conversationRepository.load(conversationId) ?: return@launch
             applyConversation(conversation)
@@ -753,6 +788,7 @@ class ChatViewModel(
 
     /** 删除单条历史对话；若删除的正是当前对话，则顺带清空界面 */
     fun deleteConversation(conversationId: String) {
+        if (isBusy) return
         viewModelScope.launch {
             persistenceMutex.withLock { conversationRepository.delete(conversationId) }
             if (activeConversation?.id == conversationId) {
@@ -763,6 +799,7 @@ class ChatViewModel(
 
     /** 清空全部历史对话 */
     fun deleteAllConversations() {
+        if (isBusy) return
         viewModelScope.launch {
             persistenceMutex.withLock { conversationRepository.deleteAll() }
             resetConversationState()
@@ -789,7 +826,7 @@ class ChatViewModel(
 
         val now = System.currentTimeMillis()
         val previous = activeConversation
-        val current = currentModel.value
+        val current = activeModel
         val conversation = Conversation(
             id = previous?.id ?: UUID.randomUUID().toString(),
             title = previous?.title?.takeIf { it.isNotBlank() } ?: deriveTitle(snapshot),
@@ -820,11 +857,19 @@ class ChatViewModel(
     /** 用一条历史会话填充界面状态 */
     private fun applyConversation(conversation: Conversation) {
         val restoredMessages = ensureUniqueMessageIds(
-            conversation.messages.map { it.copy(isStreaming = false, isThinkingStreaming = false) }
+            conversation.messages.map {
+                it.copy(
+                    isStreaming = false,
+                    isThinkingStreaming = false,
+                    // 兼容旧数据：以前错误消息没有 isError 字段，只靠中文前缀识别
+                    isError = it.isError || it.text.contains(Conversation.ERROR_MARKER)
+                )
+            }
         )
         activeConversation = conversation.copy(messages = restoredMessages)
-        // 先恢复消息再广播会话 id，界面收到 id 变化时消息已经就位（可直接滚动到底部）
+        // 先恢复消息再广播会话 id；列表状态以 id 为 key，打开即停在最新消息
         _messages.value = restoredMessages
+        _phase.value = ChatPhase.Idle
         _activeConversationId.value = conversation.id
         _conversationTitle.value = conversation.title.ifBlank { null }
         lastMessageId = maxOf(lastMessageId, restoredMessages.maxOfOrNull { it.id } ?: 0L)
@@ -839,6 +884,7 @@ class ChatViewModel(
         activeConversation = null
         _activeConversationId.value = null
         _conversationTitle.value = null
+        _phase.value = ChatPhase.Idle
         _messages.value = emptyList()
         lastApiMessages = emptyList()
         cancelEditing()
@@ -851,7 +897,9 @@ class ChatViewModel(
 
     /** 生成历史列表标题：取第一条用户消息的第一行 */
     private fun deriveTitle(messages: List<Message>): String {
-        val firstUser = messages.firstOrNull { it.sender == Sender.USER } ?: messages.first()
+        val firstUser = messages.firstOrNull { it.sender == Sender.USER && !it.isError }
+            ?: messages.firstOrNull { !it.isError }
+            ?: messages.first()
         val firstLine = firstUser.text.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() }
@@ -893,7 +941,7 @@ class ChatViewModel(
     fun addOrUpdateModel(model: LlmModel) {
         viewModelScope.launch {
             settingsRepository.addOrUpdateModel(model)
-            if (currentModel.value == null || currentModel.value?.id == model.id) {
+            if (activeModel == null || activeModel?.id == model.id) {
                 settingsRepository.setCurrentModel(model.id)
             }
         }
@@ -905,6 +953,9 @@ class ChatViewModel(
 
     fun setCurrentModel(modelId: String) {
         viewModelScope.launch {
+            // 切换模型意味着当前会话结束：先取消正在进行的请求，
+            // 避免旧请求继续往新模型的会话里写内容。
+            generationJob?.cancelAndJoin()
             settingsRepository.setCurrentModel(modelId)
             // 切换模型后，重置本次会话的临时开关，回到新模型的默认配置，
             // 避免上一个模型的"MCP 已关闭 / 思考强度=max"被带过去

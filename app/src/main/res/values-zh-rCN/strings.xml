@@ -12,7 +12,6 @@
     <string name="chat_add_file">添加文件</string>
     <string name="chat_send">发送</string>
     <string name="chat_remove_file">移除文件</string>
-    <string name="chat_scroll_to_bottom">到底部</string>
     <string name="chat_file_read_error">无法读取该文件或文件类型不支持</string>
     <string name="chat_retry">重试</string>
     <string name="chat_empty_config_title">尚未配置模型</string>

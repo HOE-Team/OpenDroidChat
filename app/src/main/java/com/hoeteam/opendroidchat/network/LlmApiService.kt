@@ -31,6 +31,46 @@ class LlmApiService {
     companion object {
         /** 流式增量合并窗口：约 60ms 刷新一次，约合 16 帧，肉眼仍是逐字效果。 */
         const val STREAM_THROTTLE_MS = 60L
+
+        /**
+         * 工具轮次用尽后的最后一次请求提示。
+         *
+         * 此时请求已经不再携带 tools；这里还必须把原来的 toolHint 换掉，
+         * 否则模型仍会按“优先调用工具”的提示输出工具标记。
+         */
+        private const val FINAL_ANSWER_PROMPT =
+            "工具调用次数已经达到上限，不能再用任何工具。" +
+                "请不要再输出任何工具调用标记，也不要请求工具，" +
+                "直接基于上面已经返回的工具结果回答用户的问题。" +
+                "如果现有结果不足以回答，请明确说明缺少什么，而不是继续请求工具。"
+
+        /**
+         * 注入给模型的工具调用总预算。
+         *
+         * 真正的预算约束应该在一开始就让模型知道，而不是等循环打到上限后
+         * 才在工具调用代码里补一句“请回答”。这里只定义数字，具体提示由
+         * [toolBudgetHint] 按“已用/剩余”动态生成。
+         */
+        private const val MAX_TOOL_CALLS = 6
+    }
+
+    /** 每轮模型请求前注入的预算状态，让模型在决策点知道还能调用几次。 */
+    private fun toolBudgetHint(usedCalls: Int): String {
+        val remaining = (MAX_TOOL_CALLS - usedCalls).coerceAtLeast(0)
+        return if (remaining == 0) {
+            "工具调用预算已用完（已使用 $usedCalls/$MAX_TOOL_CALLS 次）。" +
+                "现在必须直接回答用户，禁止再调用任何工具。"
+        } else {
+            buildString {
+                append("工具调用总预算为 $MAX_TOOL_CALLS 次，已使用 $usedCalls 次，")
+                append("剩余 $remaining 次。")
+                append("请优先用最少的调用收集信息；信息已经足够时请立即回答，")
+                append("不要为了用满预算而继续调用。")
+                if (remaining == 1) {
+                    append("本轮是最后一次允许的工具调用，之后必须直接回答。")
+                }
+            }
+        }
     }
 
     private val json = Json {
@@ -460,10 +500,20 @@ class LlmApiService {
 
         val collectedCalls = mutableListOf<McpCallInfo>()
         val workingMessages = messages.toMutableList()
+        // 轮数保险丝；真正的调用预算由 MAX_TOOL_CALLS 的提示词注入和下方的
+        // collectedCalls 检查控制，正常情况下不应打到这个轮数。
         val maxIterations = 6
         var nudgedAfterEmptyReply = false
 
         repeat(maxIterations) { roundIndex ->
+            // 保险丝：正常情况下模型会在提示词预算内收尾；只有它不遵守时
+            // 才会跳过剩余轮次，交给最后那次“无 tools”的最终回答请求。
+            if (collectedCalls.size >= MAX_TOOL_CALLS) return@repeat
+
+            // 预算约束注入在每一轮 system prompt 里，让模型在调用前就知道
+            // 已用/剩余次数；而不是等循环打满后才在代码里补救。
+            val roundHint = toolHint + "\n\n" + toolBudgetHint(collectedCalls.size)
+
             var roundText: String = ""
             var reasoning: String? = null
             var nativeToolCalls: List<ApiToolCall> = emptyList()
@@ -477,7 +527,7 @@ class LlmApiService {
                 sendChatStream(
                     messages = workingMessages,
                     config = config,
-                    extraSystemPrompt = toolHint,
+                    extraSystemPrompt = roundHint,
                     tools = toolDefinitions,
                     throttleMillis = STREAM_THROTTLE_MS
                 ).collect { chunk ->
@@ -504,7 +554,7 @@ class LlmApiService {
                 val result = sendChat(
                     messages = workingMessages,
                     config = config,
-                    extraSystemPrompt = toolHint,
+                    extraSystemPrompt = roundHint,
                     tools = toolDefinitions
                 )
                 roundText = result.content
@@ -672,11 +722,14 @@ class LlmApiService {
             )
         }
 
+        // 6 轮工具调用用尽后，最后一次请求不再携带 tools，并换成“直接回答”的提示。
+        // 否则模型很可能继续返回第 7 个 tool call；这次调用不会再被执行，
+        // 最终 content 为空，界面就停在“思考完成但没有正文”。
         val last = sendChat(
             messages = workingMessages,
             config = config,
-            extraSystemPrompt = toolHint,
-            tools = toolDefinitions
+            extraSystemPrompt = FINAL_ANSWER_PROMPT,
+            tools = null
         )
         return ChatResult(
             content = ToolCallMarkup.stripMarkup(last.content),

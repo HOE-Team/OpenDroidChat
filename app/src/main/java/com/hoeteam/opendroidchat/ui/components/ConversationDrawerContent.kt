@@ -115,6 +115,7 @@ fun ConversationDrawerContent(
             HorizontalDivider()
             TextButton(
                 onClick = { showClearAllDialog = true },
+                enabled = !isGenerating,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(

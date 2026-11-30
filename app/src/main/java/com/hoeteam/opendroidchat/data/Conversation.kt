@@ -40,7 +40,7 @@ data class Conversation(
         updatedAt = updatedAt,
         messageCount = messages.size,
         preview = messages
-            .lastOrNull { it.text.isNotBlank() && !it.text.contains(ERROR_MARKER) }
+            .lastOrNull { it.text.isNotBlank() && !it.isError && !it.text.contains(ERROR_MARKER) }
             ?.text
             // 预览是纯文本，去掉 Markdown 的粗体/行内代码标记，读起来更干净
             ?.replace(MARKDOWN_MARKUP_REGEX, "")
