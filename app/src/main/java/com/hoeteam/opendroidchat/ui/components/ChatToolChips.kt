@@ -242,6 +242,8 @@ private fun EffortChip(
 
 @Composable
 private fun effortLabel(value: String): String = when (value) {
+    "none" -> stringResource(R.string.model_edit_effort_none)
+    "minimal" -> stringResource(R.string.model_edit_effort_minimal)
     "low" -> stringResource(R.string.model_edit_effort_low)
     "medium" -> stringResource(R.string.model_edit_effort_medium)
     "high" -> stringResource(R.string.model_edit_effort_high)

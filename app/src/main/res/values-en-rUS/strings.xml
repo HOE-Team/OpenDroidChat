@@ -61,6 +61,8 @@
     <string name="model_edit_thinking_openai">OpenAI o-series / GPT-5 Reasoning</string>
     <string name="model_edit_thinking_effort">Reasoning Effort</string>
 
+    <string name="model_edit_effort_none">None</string>
+    <string name="model_edit_effort_minimal">Minimal</string>
     <string name="model_edit_effort_low">Low</string>
     <string name="model_edit_effort_medium">Medium</string>
     <string name="model_edit_effort_high">High</string>

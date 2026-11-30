@@ -61,6 +61,8 @@
     <string name="model_edit_thinking_openai">OpenAI o-series / GPT-5 推理</string>
     <string name="model_edit_thinking_effort">思考深度 (Reasoning Effort)</string>
 
+    <string name="model_edit_effort_none">关闭 (None)</string>
+    <string name="model_edit_effort_minimal">极低 (Minimal)</string>
     <string name="model_edit_effort_low">低 (Low)</string>
     <string name="model_edit_effort_medium">中 (Medium)</string>
     <string name="model_edit_effort_high">高 (High)</string>

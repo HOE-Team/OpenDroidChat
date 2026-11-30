@@ -43,7 +43,7 @@ data class LlmModel(
     val appId: String? = null,
     val useStream: Boolean = true, // 是否使用流式传输，默认为 true
     val enableThinking: Boolean = false, // 是否启用思考模式
-    val reasoningEffort: String? = null, // 思考深度（OpenAI: low/medium/high, DeepSeek: high/max）
+    val reasoningEffort: String? = null, // 思考深度（OpenAI: low/medium/high, DeepSeek: low/high/max）
     val enableMcp: Boolean = false // 是否允许该模型调用 MCP 服务器工具
 )
 
@@ -59,9 +59,19 @@ val LlmProvider.supportsThinking: Boolean
 /** 该提供商支持的思考强度选项 */
 val LlmProvider.reasoningEffortOptions: List<String>
     get() = when (this) {
-        LlmProvider.DeepSeek -> listOf("high", "max")
-        LlmProvider.OpenAI -> listOf("low", "medium", "high")
+        LlmProvider.DeepSeek -> listOf("low", "high", "max")
+        // OpenAI 的 reasoning_effort 因模型而异，这里列出协议允许的完整集合；
+        // 具体模型不支持某个值时由服务端拒绝，UI 不做 provider 级过滤。
+        LlmProvider.OpenAI -> listOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
         else -> emptyList()
+    }
+
+/** 开启思考但没有显式选择强度时的默认值，避免默认落到 "none"。 */
+val LlmProvider.defaultReasoningEffort: String?
+    get() = when (this) {
+        LlmProvider.DeepSeek -> "high"
+        LlmProvider.OpenAI -> "medium"
+        else -> null
     }
 
 /** 便捷属性：当前模型是否支持思考 */
@@ -69,6 +79,9 @@ val LlmModel.supportsThinking: Boolean get() = provider.supportsThinking
 
 /** 便捷属性：当前模型可选的思考强度 */
 val LlmModel.reasoningEffortOptions: List<String> get() = provider.reasoningEffortOptions
+
+/** 便捷属性：开启思考且未显式选择强度时的默认值 */
+val LlmModel.defaultReasoningEffort: String? get() = provider.defaultReasoningEffort
 
 // 聊天消息 (用于 UI 展示)
 @Immutable

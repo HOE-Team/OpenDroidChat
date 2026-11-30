@@ -131,12 +131,12 @@ class ChatViewModel(
 
     val mcpEnabled: StateFlow<Boolean> = _mcpEnabled.asStateFlow()
 
-    /** 实际生效的思考强度（模型默认值 + 用户覆盖） */
+    /** 实际生效的思考强度（用户覆盖 > 模型保存值 > provider 默认值） */
     val reasoningEffort: StateFlow<String?> = combine(
         currentModel,
         _reasoningEffort
     ) { model, override ->
-        override ?: model?.reasoningEffort
+        override ?: model?.reasoningEffort ?: model?.defaultReasoningEffort
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val reasoningEffortOptions: StateFlow<List<String>> = currentModel
@@ -149,6 +149,7 @@ class ChatViewModel(
         // 开启时如果没有覆盖值，用模型默认强度兜底
         if (enabled && _reasoningEffort.value == null) {
             _reasoningEffort.value = activeModel?.reasoningEffort
+                ?: activeModel?.defaultReasoningEffort
                 ?: activeModel?.reasoningEffortOptions?.firstOrNull()
         }
     }
@@ -433,7 +434,8 @@ class ChatViewModel(
             reasoningEffort = when {
                 !_thinkingEnabled.value -> null
                 _reasoningEffort.value != null -> _reasoningEffort.value
-                else -> baseModel.reasoningEffort
+                baseModel.reasoningEffort != null -> baseModel.reasoningEffort
+                else -> baseModel.defaultReasoningEffort
             }
         )
         val enabledServers = if (_mcpEnabled.value) {
