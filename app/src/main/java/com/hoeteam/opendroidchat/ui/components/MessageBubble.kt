@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DoneAll
@@ -186,6 +187,7 @@ fun MessageBubble(
                                 FileInfoChip(
                                     fileName = message.selectedFile.fileName,
                                     isCodeFile = message.selectedFile.isCodeFile,
+                                    isImage = message.selectedFile.isImage,
                                     modifier = Modifier.padding(start = 12.dp, bottom = 8.dp, end = 12.dp)
                                 )
                             }
@@ -420,6 +422,7 @@ private fun ThinkingBlock(
 private fun FileInfoChip(
     fileName: String,
     isCodeFile: Boolean,
+    isImage: Boolean,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -433,7 +436,11 @@ private fun FileInfoChip(
             modifier = Modifier.padding(start = 6.dp, end = 6.dp)
         ) {
             Icon(
-                imageVector = if (isCodeFile) Icons.Filled.Code else Icons.Filled.Description,
+                imageVector = when {
+                    isImage -> Icons.Filled.Image
+                    isCodeFile -> Icons.Filled.Code
+                    else -> Icons.Filled.Description
+                },
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
                 tint = MaterialTheme.colorScheme.onPrimary

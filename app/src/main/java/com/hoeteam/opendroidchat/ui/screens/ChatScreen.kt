@@ -29,6 +29,7 @@ import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.LlmModel
 import com.hoeteam.opendroidchat.data.createFilePickerIntent
 import com.hoeteam.opendroidchat.data.selectFileFromUri
+import com.hoeteam.opendroidchat.data.supportsImageInput
 import com.hoeteam.opendroidchat.data.supportsThinking
 import com.hoeteam.opendroidchat.ui.components.ChatInput
 import com.hoeteam.opendroidchat.ui.components.ChatToolChips
@@ -235,6 +236,9 @@ private fun ChatComposerBar(
     val effortOptions by viewModel.reasoningEffortOptions.collectAsState()
     val mcpEnabled by viewModel.mcpEnabled.collectAsState()
     val mcpServers by viewModel.mcpServers.collectAsState()
+    val allowImages = model.supportsImageInput
+    // ActivityResult 回调只注册一次，这里保证它读到最新的模型能力
+    val currentAllowImages by rememberUpdatedState(allowImages)
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -244,7 +248,9 @@ private fun ChatComposerBar(
             val uri = data.data ?: return@rememberLauncherForActivityResult
             scope.launch {
                 // 文件读取可能到 10MB，不能放在 ActivityResult 回调的主线程上
-                val file = withContext(Dispatchers.IO) { selectFileFromUri(context, uri) }
+                val file = withContext(Dispatchers.IO) {
+                    selectFileFromUri(context, uri, currentAllowImages)
+                }
                 if (file != null) {
                     viewModel.setSelectedFile(file)
                 } else {
@@ -277,7 +283,7 @@ private fun ChatComposerBar(
             isBusy = isBusy,
             selectedFile = selectedFile,
             onAddFile = {
-                filePickerLauncher.launch(createFilePickerIntent())
+                filePickerLauncher.launch(createFilePickerIntent(allowImages))
             },
             onRemoveFile = viewModel::clearSelectedFile
         )

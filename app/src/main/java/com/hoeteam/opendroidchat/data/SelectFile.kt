@@ -8,6 +8,7 @@ package com.hoeteam.opendroidchat.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
@@ -27,6 +28,12 @@ private val SUPPORTED_TEXT_MIME_TYPES = arrayOf(
     "application/octet-stream" // 对于没有 MIME 的文件，尝试读取
 )
 
+private val SUPPORTED_IMAGE_MIME_TYPES = arrayOf("image/*")
+
+private val IMAGE_EXTENSIONS = setOf(
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif"
+)
+
 // 代码文件扩展名列表
 private val CODE_EXTENSIONS = setOf(
     "kt", "java", "kts", "py", "js", "ts", "tsx", "jsx",
@@ -44,12 +51,17 @@ private val CODE_EXTENSIONS = setOf(
  * 使用 SAF 框架选择文件
  * 返回一个 Intent 以便启动文件选择器
  */
-fun createFilePickerIntent(): android.content.Intent {
+fun createFilePickerIntent(allowImages: Boolean = false): android.content.Intent {
     val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
         addCategory(android.content.Intent.CATEGORY_OPENABLE)
         type = "*/*"
-        // 优先显示文本文件
-        putExtra(android.content.Intent.EXTRA_MIME_TYPES, SUPPORTED_TEXT_MIME_TYPES)
+        // 允许图片时把 image/* 一并交给 SAF；否则只显示文本类型
+        val mimeTypes = if (allowImages) {
+            SUPPORTED_TEXT_MIME_TYPES + SUPPORTED_IMAGE_MIME_TYPES
+        } else {
+            SUPPORTED_TEXT_MIME_TYPES
+        }
+        putExtra(android.content.Intent.EXTRA_MIME_TYPES, mimeTypes)
     }
     return intent
 }
@@ -72,6 +84,36 @@ fun isTextFile(context: Context, uri: Uri): Boolean {
         size <= sizeLimit
     } catch (e: Exception) {
         false
+    }
+}
+
+private fun getMimeType(context: Context, uri: Uri, fileName: String): String? {
+    val resolverType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+    if (!resolverType.isNullOrBlank()) return resolverType
+
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    return when (extension) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "bmp" -> "image/bmp"
+        "heic" -> "image/heic"
+        "heif" -> "image/heif"
+        else -> null
+    }
+}
+
+private fun isImageFile(fileName: String, mimeType: String?): Boolean {
+    if (mimeType?.startsWith("image/") == true) return true
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    return extension in IMAGE_EXTENSIONS
+}
+
+private fun readFileBase64(context: Context, uri: Uri): String? {
+    val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+    return inputStream.use { stream ->
+        Base64.encodeToString(stream.readBytes(), Base64.NO_WRAP)
     }
 }
 
@@ -126,18 +168,38 @@ fun readFileContent(context: Context, uri: Uri): String {
 /**
  * 根据 Uri 选择并读取文件，返回 SelectedFile
  */
-fun selectFileFromUri(context: Context, uri: Uri): SelectedFile? {
+fun selectFileFromUri(
+    context: Context,
+    uri: Uri,
+    allowImages: Boolean = false
+): SelectedFile? {
     return try {
         val fileName = getFileName(context, uri)
+        val mimeType = getMimeType(context, uri, fileName)
+        val image = isImageFile(fileName, mimeType)
+
         if (!isTextFile(context, uri)) return null
-        val content = readFileContent(context, uri)
-        val codeFile = isCodeFile(fileName)
-        SelectedFile(
-            uri = uri.toString(),
-            fileName = fileName,
-            isCodeFile = codeFile,
-            content = content
-        )
+        if (image && !allowImages) return null
+
+        return if (image) {
+            val base64 = readFileBase64(context, uri) ?: return null
+            SelectedFile(
+                uri = uri.toString(),
+                fileName = fileName,
+                isCodeFile = false,
+                content = base64,
+                isImage = true,
+                mimeType = mimeType ?: "image/jpeg"
+            )
+        } else {
+            val content = readFileContent(context, uri)
+            SelectedFile(
+                uri = uri.toString(),
+                fileName = fileName,
+                isCodeFile = isCodeFile(fileName),
+                content = content
+            )
+        }
     } catch (e: Exception) {
         null
     }

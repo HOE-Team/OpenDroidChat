@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -83,6 +84,7 @@ fun ChatInput(
             FileChip(
                 fileName = selectedFile.fileName,
                 isCodeFile = selectedFile.isCodeFile,
+                isImage = selectedFile.isImage,
                 onRemove = onRemoveFile,
                 modifier = Modifier.padding(bottom = 4.dp)
             )
@@ -221,6 +223,7 @@ fun ChatInput(
 private fun FileChip(
     fileName: String,
     isCodeFile: Boolean,
+    isImage: Boolean,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -238,7 +241,11 @@ private fun FileChip(
                 .padding(start = 8.dp, end = 4.dp)
         ) {
             Icon(
-                imageVector = if (isCodeFile) Icons.Filled.Code else Icons.Filled.Description,
+                imageVector = when {
+                    isImage -> Icons.Filled.Image
+                    isCodeFile -> Icons.Filled.Code
+                    else -> Icons.Filled.Description
+                },
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

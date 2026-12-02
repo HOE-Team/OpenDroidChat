@@ -52,6 +52,11 @@
     <string name="model_edit_system_prompt_hint">Define the AI\'s identity and behavior…</string>
     <string name="model_edit_streaming">Streaming</string>
     <string name="model_edit_streaming_desc">Enable to see typewriter-style real-time output</string>
+    <string name="model_edit_allow_image_upload">Allow image upload</string>
+    <string name="model_edit_allow_image_upload_desc">Allows selecting image files when the model supports it</string>
+    <string name="model_edit_image_warning_message">Some model providers may not support images for some models. Please choose carefully.</string>
+    <string name="model_edit_image_warning_confirm">Continue</string>
+    <string name="model_edit_image_warning_cancel">Cancel</string>
 
     <string name="model_edit_thinking">Enable Thinking</string>
     <string name="model_edit_thinking_deepseek">DeepSeek V4 Deep Thinking</string>

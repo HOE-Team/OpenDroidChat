@@ -11,7 +11,11 @@ import android.annotation.SuppressLint
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * LLM 提供商。
@@ -30,6 +34,14 @@ enum class LlmProvider(val displayName: String, val selectable: Boolean = true) 
     Custom("自定义 OpenAI 兼容 API")
 }
 
+/** DeepSeek 当前可选的模型 ID（下拉框顺序） */
+const val DEEPSEEK_MODEL_PRO = "deepseek-v4-pro"
+const val DEEPSEEK_MODEL_FLASH = "deepseek-v4-flash"
+val DEEPSEEK_MODEL_IDS = listOf(DEEPSEEK_MODEL_PRO, DEEPSEEK_MODEL_FLASH)
+
+/** DeepSeek 当前唯一支持图像输入的模型 */
+const val DEEPSEEK_VISION_MODEL_ID = DEEPSEEK_MODEL_FLASH
+
 // 单个 LLM 模型的配置
 @Immutable
 data class LlmModel(
@@ -44,7 +56,8 @@ data class LlmModel(
     val useStream: Boolean = true, // 是否使用流式传输，默认为 true
     val enableThinking: Boolean = false, // 是否启用思考模式
     val reasoningEffort: String? = null, // 思考深度（OpenAI: low/medium/high, DeepSeek: low/high/max）
-    val enableMcp: Boolean = false // 是否允许该模型调用 MCP 服务器工具
+    val enableMcp: Boolean = false, // 是否允许该模型调用 MCP 服务器工具
+    val allowImageUpload: Boolean = false // 非 DeepSeek 模型是否允许手动开启图像输入
 )
 
 /**
@@ -77,6 +90,18 @@ val LlmProvider.defaultReasoningEffort: String?
 /** 便捷属性：当前模型是否支持思考 */
 val LlmModel.supportsThinking: Boolean get() = provider.supportsThinking
 
+/**
+ * 当前模型是否允许选择图片。
+ *
+ * DeepSeek 由模型 ID 决定（只有 v4-flash 支持）；其它 provider 由用户
+ * 在模型编辑页手动开启 allowImageUpload。
+ */
+val LlmModel.supportsImageInput: Boolean
+    get() = when (provider) {
+        LlmProvider.DeepSeek -> modelName == DEEPSEEK_VISION_MODEL_ID
+        else -> allowImageUpload
+    }
+
 /** 便捷属性：当前模型可选的思考强度 */
 val LlmModel.reasoningEffortOptions: List<String> get() = provider.reasoningEffortOptions
 
@@ -108,7 +133,9 @@ data class SelectedFile(
     val uri: String,
     val fileName: String,
     val isCodeFile: Boolean,
-    val content: String
+    val content: String, // 文本文件为正文；图片为 Base64
+    val isImage: Boolean = false,
+    val mimeType: String? = null
 )
 
 // ----------------- API 传输数据模型 (OpenAI 兼容协议) -----------------
@@ -210,9 +237,25 @@ data class Delta(
 @Serializable
 data class ApiMessage(
     val role: String, // "system" / "user" / "assistant" / "tool"
-    val content: String? = null,
+    // 普通消息是 JsonPrimitive(string)；图像消息是 OpenAI 兼容的 content 数组
+    val content: JsonElement? = null,
     val reasoning_content: String? = null, // 思考内容（非流式响应用）
     val tool_calls: List<ApiToolCall>? = null, // assistant 的工具调用
     val tool_call_id: String? = null, // tool 消息对应的调用 id
     val name: String? = null // 可选：工具名
 )
+
+/** 从字符串或多模态 content 数组中提取可展示/回传的纯文本。 */
+fun ApiMessage.contentText(): String = when (val value = content) {
+    is JsonPrimitive -> value.contentOrNull.orEmpty()
+    is JsonArray -> value.mapNotNull { part ->
+        val obj = part as? JsonObject ?: return@mapNotNull null
+        val type = (obj["type"] as? JsonPrimitive)?.contentOrNull
+        if (type == "text") {
+            (obj["text"] as? JsonPrimitive)?.contentOrNull
+        } else {
+            null
+        }
+    }.joinToString("\n")
+    else -> ""
+}

@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hoeteam.opendroidchat.R
+import com.hoeteam.opendroidchat.data.DEEPSEEK_MODEL_IDS
+import com.hoeteam.opendroidchat.data.DEEPSEEK_MODEL_PRO
 import com.hoeteam.opendroidchat.data.LlmModel
 import com.hoeteam.opendroidchat.data.LlmProvider
 import com.hoeteam.opendroidchat.ui.components.AppTextField
@@ -67,9 +69,26 @@ fun ModelEditScreen(
     var reasoningEffort by remember(modelToEdit) {
         mutableStateOf(modelToEdit?.reasoningEffort ?: "high")
     }
+    var allowImageUpload by remember(modelToEdit) {
+        mutableStateOf(modelToEdit?.allowImageUpload ?: false)
+    }
+    var showImageWarning by remember { mutableStateOf(false) }
 
     var expanded by remember { mutableStateOf(false) }
+    var deepSeekModelExpanded by remember { mutableStateOf(false) }
     var effortExpanded by remember { mutableStateOf(false) }
+
+    val isDeepSeek = provider == LlmProvider.DeepSeek
+
+    // DeepSeek 只允许两个固定模型 ID；老配置/切换 provider 时自动归位
+    LaunchedEffect(provider) {
+        if (provider == LlmProvider.DeepSeek) {
+            if (modelName !in DEEPSEEK_MODEL_IDS) modelName = DEEPSEEK_MODEL_PRO
+            allowImageUpload = false
+        } else if (modelName in DEEPSEEK_MODEL_IDS) {
+            modelName = ""
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val isProviderSupported = provider.selectable
@@ -137,7 +156,8 @@ fun ModelEditScreen(
                             useStream = if (provider == LlmProvider.Custom) useStream else true,
                             enableThinking = enableThinking,
                             reasoningEffort = if (enableThinking && supportsReasoningEffort) reasoningEffort else null,
-                            enableMcp = enableMcp
+                            enableMcp = enableMcp,
+                            allowImageUpload = if (provider == LlmProvider.DeepSeek) false else allowImageUpload
                         )
                         viewModel.addOrUpdateModel(newModel)
                         onSave()
@@ -204,6 +224,18 @@ fun ModelEditScreen(
                                 onClick = {
                                     provider = p
                                     expanded = false
+                                    if (p == LlmProvider.DeepSeek &&
+                                        modelName !in DEEPSEEK_MODEL_IDS
+                                    ) {
+                                        modelName = DEEPSEEK_MODEL_PRO
+                                    } else if (p != LlmProvider.DeepSeek &&
+                                        modelName in DEEPSEEK_MODEL_IDS
+                                    ) {
+                                        modelName = ""
+                                    }
+                                    if (p == LlmProvider.DeepSeek) {
+                                        allowImageUpload = false
+                                    }
                                     if (p != LlmProvider.Custom) {
                                         useStream = true
                                         customApiUrl = ""
@@ -229,14 +261,51 @@ fun ModelEditScreen(
             }
 
             M3EInputSection(title = stringResource(R.string.model_edit_section_api)) {
-                AppTextField(
-                    value = modelName,
-                    onValueChange = { modelName = it },
-                    label = stringResource(R.string.model_edit_model_id),
-                    placeholder = stringResource(R.string.model_edit_model_id_hint),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (isDeepSeek) {
+                    ExposedDropdownMenuBox(
+                        expanded = deepSeekModelExpanded,
+                        onExpandedChange = { deepSeekModelExpanded = !deepSeekModelExpanded }
+                    ) {
+                        AppTextField(
+                            value = modelName.ifBlank { DEEPSEEK_MODEL_PRO },
+                            onValueChange = {},
+                            enabled = false,
+                            label = stringResource(R.string.model_edit_model_id),
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = deepSeekModelExpanded
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = deepSeekModelExpanded,
+                            onDismissRequest = { deepSeekModelExpanded = false },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        ) {
+                            DEEPSEEK_MODEL_IDS.forEach { id ->
+                                DropdownMenuItem(
+                                    text = { Text(id, fontWeight = FontWeight.Medium) },
+                                    onClick = {
+                                        modelName = id
+                                        deepSeekModelExpanded = false
+                                    },
+                                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    AppTextField(
+                        value = modelName,
+                        onValueChange = { modelName = it },
+                        label = stringResource(R.string.model_edit_model_id),
+                        placeholder = stringResource(R.string.model_edit_model_id_hint),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -274,6 +343,39 @@ fun ModelEditScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (!isDeepSeek) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.model_edit_allow_image_upload),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                stringResource(R.string.model_edit_allow_image_upload_desc),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = allowImageUpload,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    allowImageUpload = true
+                                    showImageWarning = true
+                                } else {
+                                    allowImageUpload = false
+                                }
+                            }
+                        )
+                    }
+                }
+
                 if (provider == LlmProvider.Custom) {
                     Row(
                         modifier = Modifier
@@ -296,6 +398,41 @@ fun ModelEditScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+
+    if (showImageWarning) {
+        AlertDialog(
+            onDismissRequest = {
+                showImageWarning = false
+                allowImageUpload = false
+            },
+            title = {
+                Text(
+                    stringResource(R.string.model_edit_allow_image_upload),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(stringResource(R.string.model_edit_image_warning_message))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showImageWarning = false }
+                ) {
+                    Text(stringResource(R.string.model_edit_image_warning_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showImageWarning = false
+                        allowImageUpload = false
+                    }
+                ) {
+                    Text(stringResource(R.string.model_edit_image_warning_cancel))
+                }
+            }
+        )
     }
 }
 

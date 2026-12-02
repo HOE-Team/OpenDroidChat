@@ -171,7 +171,9 @@ class LlmApiService {
         }
 
         val systemText = buildSystemPrompt(config.systemPrompt, extraSystemPrompt)
-        val fullMessages = listOf(ApiMessage(role = "system", content = systemText)) + messages
+        val fullMessages = listOf(
+            ApiMessage(role = "system", content = JsonPrimitive(systemText))
+        ) + messages
         val requestBody = buildOpenAiChatRequest(config, fullMessages, stream = true, tools = tools)
 
         client.preparePost(apiUrl) {
@@ -275,7 +277,9 @@ class LlmApiService {
         }
 
         val systemText = buildSystemPrompt(config.systemPrompt, extraSystemPrompt)
-        val fullMessages = listOf(ApiMessage(role = "system", content = systemText)) + messages
+        val fullMessages = listOf(
+            ApiMessage(role = "system", content = JsonPrimitive(systemText))
+        ) + messages
         val requestBody = buildOpenAiChatRequest(config, fullMessages, stream = false, tools = tools)
 
         val response = client.post(apiUrl) {
@@ -294,7 +298,7 @@ class LlmApiService {
         val chatResponse: ChatResponse = response.body()
         val message = chatResponse.choices.firstOrNull()?.message
         val toolCalls = message?.tool_calls.orEmpty()
-        val content = message?.content.orEmpty()
+        val content = message?.contentText().orEmpty()
         return ChatResult(
             content = if (content.isBlank() && toolCalls.isEmpty()) {
                 "未能获取到 LLM API 响应。"
@@ -570,7 +574,7 @@ class LlmApiService {
                 val visibleText = ToolCallMarkup.stripMarkup(roundText)
                 workingMessages += ApiMessage(
                     role = "assistant",
-                    content = visibleText.ifBlank { null },
+                    content = visibleText.takeIf { it.isNotBlank() }?.let(::JsonPrimitive),
                     // DeepSeek 思考模式下，带 tool_calls 的 assistant 消息需要回传思考内容
                     reasoning_content = if (
                         config.provider == LlmProvider.DeepSeek && config.enableThinking
@@ -624,7 +628,7 @@ class LlmApiService {
                     workingMessages += ApiMessage(
                         role = "tool",
                         tool_call_id = normalizedCalls[index].id,
-                        content = content
+                        content = JsonPrimitive(content)
                     )
                 }
                 return@repeat
@@ -657,7 +661,7 @@ class LlmApiService {
                     nudgedAfterEmptyReply = true
                     workingMessages += ApiMessage(
                         role = "user",
-                        content = "请直接回答用户的问题，不要复述工具返回的原始数据。"
+                        content = JsonPrimitive("请直接回答用户的问题，不要复述工具返回的原始数据。")
                     )
                     return@repeat
                 }
@@ -671,7 +675,7 @@ class LlmApiService {
             val assistantText = ToolCallMarkup.stripMarkup(roundText)
             workingMessages += ApiMessage(
                 role = "assistant",
-                content = assistantText.ifBlank { " " }
+                content = JsonPrimitive(assistantText.ifBlank { " " })
             )
 
             val resultText = StringBuilder()
@@ -716,9 +720,11 @@ class LlmApiService {
             }
             workingMessages += ApiMessage(
                 role = "user",
-                content = "你刚才请求调用 MCP 工具：" + calls.joinToString("、") { it.tool } + "。\n\n" +
-                    "工具执行结果如下：\n\n" + resultPayload +
-                    "请基于以上结果继续回答用户的问题，不要重复工具调用说明，除非还需要调用其他工具。"
+                content = JsonPrimitive(
+                    "你刚才请求调用 MCP 工具：" + calls.joinToString("、") { it.tool } + "。\n\n" +
+                        "工具执行结果如下：\n\n" + resultPayload +
+                        "请基于以上结果继续回答用户的问题，不要重复工具调用说明，除非还需要调用其他工具。"
+                )
             )
         }
 

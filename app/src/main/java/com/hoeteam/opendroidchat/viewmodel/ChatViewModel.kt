@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
@@ -330,6 +335,10 @@ class ChatViewModel(
             return
         }
         if (text.isBlank() && file == null) return
+        if (file?.isImage == true && !model.supportsImageInput) {
+            postError("当前模型不支持图片上传，请更换模型或关闭图片附件。", canRetry = false)
+            return
+        }
 
         // 用户消息只保存文本本身，不包含文件内容
         val userMessage = Message(
@@ -382,21 +391,57 @@ class ChatViewModel(
         return _messages.value
             .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
             .mapNotNull { msg ->
-                val apiContent = when {
-                    msg.selectedFile != null -> buildUserMessageText(msg.text, msg.selectedFile)
+                val file = msg.selectedFile
+                val textContent = when {
+                    file?.isImage == true -> msg.text
+                    file != null -> buildUserMessageText(msg.text, file)
                     msg.sender == Sender.LLM -> buildAssistantContent(msg)
                     else -> msg.text
                 }
-                if (apiContent.isBlank() && msg.sender == Sender.LLM) {
+                if (textContent.isBlank() && msg.sender == Sender.LLM) {
                     // 仅包含工具调用的空 assistant 消息不回传，避免部分 API 拒绝空内容
-                    null
+                    return@mapNotNull null
+                }
+
+                val content = if (msg.sender == Sender.USER && file?.isImage == true) {
+                    buildImageContent(msg.text, file)
                 } else {
-                    ApiMessage(
-                        role = if (msg.sender == Sender.USER) "user" else "assistant",
-                        content = apiContent
+                    JsonPrimitive(textContent)
+                }
+
+                ApiMessage(
+                    role = if (msg.sender == Sender.USER) "user" else "assistant",
+                    content = content
+                )
+            }
+    }
+
+    /** 构建 OpenAI 兼容的多模态用户消息：文字 + base64 图片。 */
+    private fun buildImageContent(text: String, file: SelectedFile): JsonElement {
+        return buildJsonArray {
+            if (text.isNotBlank()) {
+                add(
+                    buildJsonObject {
+                        put("type", "text")
+                        put("text", text)
+                    }
+                )
+            }
+            add(
+                buildJsonObject {
+                    put("type", "image_url")
+                    put(
+                        "image_url",
+                        buildJsonObject {
+                            put(
+                                "url",
+                                "data:${file.mimeType ?: "image/jpeg"};base64,${file.content}"
+                            )
+                        }
                     )
                 }
-            }
+            )
+        }
     }
 
     /** 工具调用会把正文拆进 segments，回传给 API 时需要按顺序拼回。 */

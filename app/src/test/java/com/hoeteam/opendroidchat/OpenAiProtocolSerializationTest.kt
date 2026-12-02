@@ -8,6 +8,8 @@ import com.hoeteam.opendroidchat.data.ToolDefinition
 import com.hoeteam.opendroidchat.data.ToolFunctionDefinition
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -35,7 +37,7 @@ class OpenAiProtocolSerializationTest {
         val request = ChatRequest(
             model = "deepseek-chat",
             messages = listOf(
-                ApiMessage(role = "user", content = "查一下 CVE"),
+                ApiMessage(role = "user", content = JsonPrimitive("查一下 CVE")),
                 ApiMessage(
                     role = "assistant",
                     tool_calls = listOf(
@@ -52,7 +54,7 @@ class OpenAiProtocolSerializationTest {
                 ApiMessage(
                     role = "tool",
                     tool_call_id = "call_1",
-                    content = "页面正文"
+                    content = JsonPrimitive("页面正文")
                 )
             ),
             tools = listOf(
@@ -95,5 +97,44 @@ class OpenAiProtocolSerializationTest {
         assertEquals("tool", toolMessage["role"]!!.jsonPrimitive.content)
         assertEquals("call_1", toolMessage["tool_call_id"]!!.jsonPrimitive.content)
         assertEquals("页面正文", toolMessage["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun serializesMultimodalUserContent() {
+        val content = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("type", "text")
+                    put("text", "描述这张图")
+                }
+            )
+            add(
+                buildJsonObject {
+                    put("type", "image_url")
+                    put(
+                        "image_url",
+                        buildJsonObject {
+                            put("url", "data:image/png;base64,AAAA")
+                        }
+                    )
+                }
+            )
+        }
+        val request = ChatRequest(
+            model = "deepseek-v4-flash",
+            messages = listOf(ApiMessage(role = "user", content = content))
+        )
+
+        val messages = json.parseToJsonElement(json.encodeToString(request))
+            .jsonObject["messages"]!!.jsonArray
+        val parts = messages[0].jsonObject["content"]!!.jsonArray
+
+        assertEquals("text", parts[0].jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("描述这张图", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("image_url", parts[1].jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals(
+            "data:image/png;base64,AAAA",
+            parts[1].jsonObject["image_url"]!!.jsonObject["url"]!!.jsonPrimitive.content
+        )
     }
 }

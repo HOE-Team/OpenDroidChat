@@ -51,6 +51,11 @@
     <string name="model_edit_system_prompt_hint">定义 AI 的身份和行为…</string>
     <string name="model_edit_streaming">流式传输 (Streaming)</string>
     <string name="model_edit_streaming_desc">开启后可实时查看打字机效果</string>
+    <string name="model_edit_allow_image_upload">允许上传图片</string>
+    <string name="model_edit_allow_image_upload_desc">模型支持时可选择图片文件</string>
+    <string name="model_edit_image_warning_message">一些大模型提供商可能不会对一些模型提供图像支持，请谨慎选择</string>
+    <string name="model_edit_image_warning_confirm">继续</string>
+    <string name="model_edit_image_warning_cancel">取消</string>
 
     <string name="model_edit_thinking">启用思考 (Thinking)</string>
     <string name="model_edit_thinking_deepseek">DeepSeek V4 深度思考</string>
