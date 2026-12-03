@@ -11,6 +11,10 @@
     <!-- Chat Screen -->
     <string name="chat_input_placeholder">Type a message…</string>
     <string name="chat_add_file">Add file</string>
+    <string name="chat_add_attachment">Add attachment</string>
+    <string name="chat_attach_file">File</string>
+    <string name="chat_attach_image">Image</string>
+    <string name="chat_photo_permission_required">Photo access permission is required to select images</string>
     <string name="chat_send">Send</string>
     <string name="chat_ai_disclaimer">Answers are AI-generated and for reference only</string>
     <string name="chat_remove_file">Remove file</string>

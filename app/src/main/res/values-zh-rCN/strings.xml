@@ -10,6 +10,10 @@
     <!-- 聊天界面 -->
     <string name="chat_input_placeholder">输入消息…</string>
     <string name="chat_add_file">添加文件</string>
+    <string name="chat_add_attachment">添加附件</string>
+    <string name="chat_attach_file">文件</string>
+    <string name="chat_attach_image">图像</string>
+    <string name="chat_photo_permission_required">需要照片访问权限才能选择图片</string>
     <string name="chat_send">发送</string>
     <string name="chat_remove_file">移除文件</string>
     <string name="chat_file_read_error">无法读取该文件或文件类型不支持</string>

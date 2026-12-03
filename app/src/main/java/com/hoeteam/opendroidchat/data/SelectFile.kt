@@ -28,8 +28,6 @@ private val SUPPORTED_TEXT_MIME_TYPES = arrayOf(
     "application/octet-stream" // 对于没有 MIME 的文件，尝试读取
 )
 
-private val SUPPORTED_IMAGE_MIME_TYPES = arrayOf("image/*")
-
 private val IMAGE_EXTENSIONS = setOf(
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif"
 )
@@ -51,17 +49,12 @@ private val CODE_EXTENSIONS = setOf(
  * 使用 SAF 框架选择文件
  * 返回一个 Intent 以便启动文件选择器
  */
-fun createFilePickerIntent(allowImages: Boolean = false): android.content.Intent {
+fun createFilePickerIntent(): android.content.Intent {
     val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
         addCategory(android.content.Intent.CATEGORY_OPENABLE)
         type = "*/*"
-        // 允许图片时把 image/* 一并交给 SAF；否则只显示文本类型
-        val mimeTypes = if (allowImages) {
-            SUPPORTED_TEXT_MIME_TYPES + SUPPORTED_IMAGE_MIME_TYPES
-        } else {
-            SUPPORTED_TEXT_MIME_TYPES
-        }
-        putExtra(android.content.Intent.EXTRA_MIME_TYPES, mimeTypes)
+        // 文件入口只显示文本类型；图片走独立的照片选择器
+        putExtra(android.content.Intent.EXTRA_MIME_TYPES, SUPPORTED_TEXT_MIME_TYPES)
     }
     return intent
 }

@@ -11,6 +11,10 @@
     <!-- 聊天介面 -->
     <string name="chat_input_placeholder">輸入訊息…</string>
     <string name="chat_add_file">新增檔案</string>
+    <string name="chat_add_attachment">新增附件</string>
+    <string name="chat_attach_file">檔案</string>
+    <string name="chat_attach_image">圖像</string>
+    <string name="chat_photo_permission_required">需要相片存取權限才能選擇圖片</string>
     <string name="chat_send">傳送</string>
     <string name="chat_ai_disclaimer">回答由AI生成，僅供參考</string>
     <string name="chat_remove_file">移除檔案</string>

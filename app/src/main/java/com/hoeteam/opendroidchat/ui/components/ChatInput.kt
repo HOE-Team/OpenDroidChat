@@ -48,13 +48,20 @@ fun ChatInput(
     onSend: () -> Unit,
     isBusy: Boolean,
     selectedFile: SelectedFile? = null,
+    imagePickEnabled: Boolean = false,
     onAddFile: () -> Unit = {},
+    onAddImage: () -> Unit = {},
     onRemoveFile: () -> Unit = {}
 ) {
     val fabInteractionSource = remember { MutableInteractionSource() }
     val isFabPressed by fabInteractionSource.collectIsPressedAsState()
     val addFileInteractionSource = remember { MutableInteractionSource() }
     val isAddPressed by addFileInteractionSource.collectIsPressedAsState()
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(imagePickEnabled) {
+        if (!imagePickEnabled) showAttachmentMenu = false
+    }
 
     // 请求进行中仍然可以继续打字（准备下一条），只是不能发送。
     // 这样发送按钮是真正禁用的，不会出现“按钮亮着但点了没反应”。
@@ -107,20 +114,56 @@ fun ChatInput(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onAddFile,
-                    interactionSource = addFileInteractionSource,
-                    enabled = !isBusy,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .scale(addBtnScale)
-                ) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.chat_add_file),
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Box {
+                    IconButton(
+                        onClick = {
+                            if (imagePickEnabled) {
+                                showAttachmentMenu = true
+                            } else {
+                                onAddFile()
+                            }
+                        },
+                        interactionSource = addFileInteractionSource,
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .scale(addBtnScale)
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = stringResource(
+                                if (imagePickEnabled) R.string.chat_add_attachment else R.string.chat_add_file
+                            ),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showAttachmentMenu,
+                        onDismissRequest = { showAttachmentMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_attach_file)) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Description, contentDescription = null)
+                            },
+                            onClick = {
+                                showAttachmentMenu = false
+                                onAddFile()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_attach_image)) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Image, contentDescription = null)
+                            },
+                            onClick = {
+                                showAttachmentMenu = false
+                                onAddImage()
+                            }
+                        )
+                    }
                 }
 
                 BasicTextField(

@@ -5,8 +5,13 @@ The source code is open-sourced under the MIT License.
 */
 package com.hoeteam.opendroidchat.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -237,8 +242,35 @@ private fun ChatComposerBar(
     val mcpEnabled by viewModel.mcpEnabled.collectAsState()
     val mcpServers by viewModel.mcpServers.collectAsState()
     val allowImages = model.supportsImageInput
-    // ActivityResult 回调只注册一次，这里保证它读到最新的模型能力
-    val currentAllowImages by rememberUpdatedState(allowImages)
+
+    val photoPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    fun hasPhotoPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 34) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_IMAGES
+            ) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                ) == PackageManager.PERMISSION_GRANTED
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_IMAGES
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -247,9 +279,9 @@ private fun ChatComposerBar(
         if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
             val uri = data.data ?: return@rememberLauncherForActivityResult
             scope.launch {
-                // 文件读取可能到 10MB，不能放在 ActivityResult 回调的主线程上
+                // 文件入口只接收文本文件；图片必须走下面的照片选择器
                 val file = withContext(Dispatchers.IO) {
-                    selectFileFromUri(context, uri, currentAllowImages)
+                    selectFileFromUri(context, uri, allowImages = false)
                 }
                 if (file != null) {
                     viewModel.setSelectedFile(file)
@@ -257,6 +289,48 @@ private fun ChatComposerBar(
                     snackbarHostState.showSnackbar(context.getString(R.string.chat_file_read_error))
                 }
             }
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                selectFileFromUri(context, uri, allowImages = true)
+            }
+            if (file != null) {
+                viewModel.setSelectedFile(file)
+            } else {
+                snackbarHostState.showSnackbar(context.getString(R.string.chat_file_read_error))
+            }
+        }
+    }
+
+    val photoPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        if (hasPhotoPermission()) {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.chat_photo_permission_required)
+                )
+            }
+        }
+    }
+
+    val launchPhotoPicker = {
+        if (hasPhotoPermission()) {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } else {
+            photoPermissionLauncher.launch(photoPermission)
         }
     }
 
@@ -282,9 +356,11 @@ private fun ChatComposerBar(
             onSend = viewModel::sendMessage,
             isBusy = isBusy,
             selectedFile = selectedFile,
+            imagePickEnabled = allowImages,
             onAddFile = {
-                filePickerLauncher.launch(createFilePickerIntent(allowImages))
+                filePickerLauncher.launch(createFilePickerIntent())
             },
+            onAddImage = launchPhotoPicker,
             onRemoveFile = viewModel::clearSelectedFile
         )
     }
