@@ -189,20 +189,26 @@ internal fun ChatHistoryDrawer(
                 )
             }
 
-            when {
-                conversations.isEmpty() -> DrawerEmpty(
-                    icon = Icons.Filled.History,
-                    text = stringResource(R.string.history_empty)
-                )
+            // 中间（列表 / 空状态）始终吃掉剩余高度：
+            // 这样「设置」才会一直落在抽屉底部，而不是跟着内容停在半空中。
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when {
+                    conversations.isEmpty() -> DrawerEmpty(
+                        icon = Icons.Filled.History,
+                        text = stringResource(R.string.history_empty)
+                    )
 
-                filtered.isEmpty() -> DrawerEmpty(
-                    icon = Icons.Filled.SearchOff,
-                    text = stringResource(R.string.history_search_empty)
-                )
+                    filtered.isEmpty() -> DrawerEmpty(
+                        icon = Icons.Filled.SearchOff,
+                        text = stringResource(R.string.history_search_empty)
+                    )
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
