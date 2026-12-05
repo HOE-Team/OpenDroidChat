@@ -592,6 +592,8 @@ class ChatViewModel(
             )
         )
 
+        _scrollToLatest.tryEmit(Unit)
+
         // 聊天页顶部的 Chips 可以在本次会话中临时开关思考 / MCP，
         // 这里把覆盖值应用到请求所用的模型配置上，不改动已保存的设置
         val requestModel = baseModel.copy(
