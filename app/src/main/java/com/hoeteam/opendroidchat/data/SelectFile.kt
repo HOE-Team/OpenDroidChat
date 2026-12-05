@@ -8,9 +8,8 @@ package com.hoeteam.opendroidchat.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Base64
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.File
+import java.util.UUID
 
 // 支持的文本文件 MIME 类型
 private val SUPPORTED_TEXT_MIME_TYPES = arrayOf(
@@ -103,10 +102,47 @@ private fun isImageFile(fileName: String, mimeType: String?): Boolean {
     return extension in IMAGE_EXTENSIONS
 }
 
-private fun readFileBase64(context: Context, uri: Uri): String? {
-    val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-    return inputStream.use { stream ->
-        Base64.encodeToString(stream.readBytes(), Base64.NO_WRAP)
+/**
+ * 把内容 URI 复制到应用私有目录，避免整份附件内容常驻聊天消息/历史 JSON。
+ * 返回落盘路径；超过 10MB 或复制失败返回 null。
+ */
+private fun copyUriToAttachment(context: Context, uri: Uri, fileName: String): String? {
+    val directory = File(context.filesDir, "attachments").apply { mkdirs() }
+    val extension = fileName.substringAfterLast('.', "")
+        .takeIf { it.isNotBlank() }
+        ?.let { ".$it" }
+        .orEmpty()
+    val target = File(directory, UUID.randomUUID().toString() + extension)
+
+    return try {
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        input.use { stream ->
+            target.outputStream().use { output ->
+                val buffer = ByteArray(8 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > 10 * 1024 * 1024L) {
+                        target.delete()
+                        return null
+                    }
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+        target.absolutePath
+    } catch (_: Exception) {
+        target.delete()
+        null
+    }
+}
+
+/** 删除不再需要的附件文件（例如发送前移除附件）。 */
+fun deleteAttachment(localPath: String?) {
+    if (!localPath.isNullOrBlank()) {
+        runCatching { File(localPath).delete() }
     }
 }
 
@@ -139,27 +175,7 @@ private fun getFileSize(context: Context, uri: Uri): Long {
 }
 
 /**
- * 读取文本文件内容
- */
-fun readFileContent(context: Context, uri: Uri): String {
-    val content = StringBuilder()
-    val inputStream = context.contentResolver.openInputStream(uri)
-        ?: throw IllegalStateException("无法打开文件")
-    inputStream.use { stream ->
-        BufferedReader(InputStreamReader(stream, "UTF-8")).use { reader ->
-            var line: String? = reader.readLine()
-            while (line != null) {
-                content.append(line)
-                content.append('\n')
-                line = reader.readLine()
-            }
-        }
-    }
-    return content.toString()
-}
-
-/**
- * 根据 Uri 选择并读取文件，返回 SelectedFile
+ * 根据 Uri 选择并保存附件，返回 SelectedFile 元数据 + 本地路径
  */
 fun selectFileFromUri(
     context: Context,
@@ -174,25 +190,16 @@ fun selectFileFromUri(
         if (!isTextFile(context, uri)) return null
         if (image && !allowImages) return null
 
-        return if (image) {
-            val base64 = readFileBase64(context, uri) ?: return null
-            SelectedFile(
-                uri = uri.toString(),
-                fileName = fileName,
-                isCodeFile = false,
-                content = base64,
-                isImage = true,
-                mimeType = mimeType ?: "image/jpeg"
-            )
-        } else {
-            val content = readFileContent(context, uri)
-            SelectedFile(
-                uri = uri.toString(),
-                fileName = fileName,
-                isCodeFile = isCodeFile(fileName),
-                content = content
-            )
-        }
+        val localPath = copyUriToAttachment(context, uri, fileName) ?: return null
+        SelectedFile(
+            uri = uri.toString(),
+            fileName = fileName,
+            isCodeFile = if (image) false else isCodeFile(fileName),
+            content = "",
+            isImage = image,
+            mimeType = mimeType ?: if (image) "image/jpeg" else null,
+            localPath = localPath
+        )
     } catch (e: Exception) {
         null
     }

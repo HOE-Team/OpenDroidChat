@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,9 +62,9 @@ import com.hoeteam.opendroidchat.data.dataStore
 import com.hoeteam.opendroidchat.network.LlmApiService
 import com.hoeteam.opendroidchat.network.UpdateCheckResult
 import com.hoeteam.opendroidchat.network.VersionType
-import com.hoeteam.opendroidchat.ui.components.ConversationDrawerContent
+import com.hoeteam.opendroidchat.ui.chat.ChatHistoryDrawer
+import com.hoeteam.opendroidchat.ui.chat.ChatScreen
 import com.hoeteam.opendroidchat.ui.components.LegalConsentDialog
-import com.hoeteam.opendroidchat.ui.screens.ChatScreen
 import com.hoeteam.opendroidchat.ui.screens.ModelEditScreen
 import com.hoeteam.opendroidchat.ui.screens.ModelSettingsScreen
 import com.hoeteam.opendroidchat.ui.screens.SettingsScreen
@@ -529,27 +532,26 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
         // 只在聊天页允许从屏幕边缘滑出抽屉，避免干扰其它页面的手势
         gesturesEnabled = currentDestination?.route == Destinations.CHAT_SCREEN,
         drawerContent = {
-            ModalDrawerSheet {
-                ConversationDrawerContent(
-                    conversations = conversations,
-                    activeConversationId = activeConversationId,
-                    isGenerating = isGenerating,
-                    onNewConversation = {
-                        if (!isGenerating) {
-                            viewModel.clearChat()
-                            scope.launch { drawerState.close() }
-                        }
-                    },
-                    onOpenConversation = { summary ->
-                        if (!isGenerating) {
-                            viewModel.openConversation(summary.id)
-                            scope.launch { drawerState.close() }
-                        }
-                    },
-                    onDeleteConversation = { summary -> viewModel.deleteConversation(summary.id) },
-                    onClearAllConversations = { viewModel.deleteAllConversations() }
-                )
-            }
+            ChatHistoryDrawer(
+                conversations = conversations,
+                activeConversationId = activeConversationId,
+                isGenerating = isGenerating,
+                onNewConversation = {
+                    if (!isGenerating) {
+                        viewModel.clearChat()
+                        scope.launch { drawerState.close() }
+                    }
+                },
+                onOpenConversation = { summary ->
+                    if (!isGenerating) {
+                        viewModel.openConversation(summary.id)
+                        scope.launch { drawerState.close() }
+                    }
+                },
+                onDeleteConversation = { summary -> viewModel.deleteConversation(summary.id) },
+                onClearAllConversations = { viewModel.deleteAllConversations() },
+                onClose = { scope.launch { drawerState.close() } }
+            )
         }
     ) {
         if (isLandscape) {
@@ -559,9 +561,13 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 Content()
             }
         } else {
-            // 竖屏布局：底部 NavigationBar，上方内容；键盘弹出时隐藏导航栏
+            // 竖屏布局：底部 NavigationBar，上方内容。
+            // 键盘弹出时收起导航栏：输入时应该只剩对话和输入框，
+            // 同时把底部空间让给 imePadding，输入栏才会正好贴在键盘上沿。
+            val density = LocalDensity.current
+            val imeVisible = WindowInsets.ime.getBottom(density) > 0
             Scaffold(
-                bottomBar = { NavigationComponent() }
+                bottomBar = { if (!imeVisible) NavigationComponent() }
             ) { innerPadding ->
                 Content(modifier = Modifier.padding(innerPadding))
             }

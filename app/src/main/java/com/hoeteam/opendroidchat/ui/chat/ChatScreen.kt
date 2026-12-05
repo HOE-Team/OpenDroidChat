@@ -1,0 +1,509 @@
+/*
+OpenDroidChat — Chat screen
+Copyright (C) 2025-2026 HOE Team. All rights reserved.
+The source code is open-sourced under the MIT License.
+*/
+package com.hoeteam.opendroidchat.ui.chat
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.collectAsState
+import com.hoeteam.opendroidchat.R
+import com.hoeteam.opendroidchat.data.LlmModel
+import com.hoeteam.opendroidchat.data.McpSegment
+import com.hoeteam.opendroidchat.data.Message
+import com.hoeteam.opendroidchat.data.SelectedFile
+import com.hoeteam.opendroidchat.data.createFilePickerIntent
+import com.hoeteam.opendroidchat.data.selectFileFromUri
+import com.hoeteam.opendroidchat.data.supportsImageInput
+import com.hoeteam.opendroidchat.data.supportsThinking
+import com.hoeteam.opendroidchat.ui.components.EmptyConfigScreen
+import com.hoeteam.opendroidchat.viewmodel.ChatEvent
+import com.hoeteam.opendroidchat.viewmodel.ChatPhase
+import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
+import com.hoeteam.opendroidchat.viewmodel.ModelState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 聊天页入口。
+ *
+ * 这一版把页面拆成了「顶栏 / 消息流 / 输入区」三段式，
+ * 并把状态判断收敛到最外层：模型没配好就引导去配置，
+ * 配置好了才进入真正的聊天工作区。错误仍然走 Snackbar，
+ * 但错误气泡本身也能直接重试，不用先等提示条出现。
+ */
+@Composable
+fun ChatScreen(
+    viewModel: ChatViewModel,
+    onOpenHistoryDrawer: () -> Unit,
+    onNavigateToModelSettings: () -> Unit
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val modelState by viewModel.modelState.collectAsState()
+
+    ChatErrorEffects(viewModel = viewModel, snackbarHostState = snackbarHostState)
+
+    when (val state = modelState) {
+        ModelState.Loading -> ChatLoadingState()
+        ModelState.Missing -> EmptyConfigScreen(onNavigateToModelSettings = onNavigateToModelSettings)
+        is ModelState.Ready -> ChatWorkspace(
+            viewModel = viewModel,
+            model = state.model,
+            snackbarHostState = snackbarHostState,
+            onOpenHistoryDrawer = onOpenHistoryDrawer,
+            onNavigateToModelSettings = onNavigateToModelSettings
+        )
+    }
+}
+
+@Composable
+private fun ChatErrorEffects(
+    viewModel: ChatViewModel,
+    snackbarHostState: SnackbarHostState
+) {
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ChatEvent.Error -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = if (event.canRetry) {
+                            context.getString(R.string.chat_retry)
+                        } else {
+                            null
+                        },
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Indefinite
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.retryLastRequest()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatLoadingState() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(28.dp),
+            strokeWidth = 2.5.dp,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun ChatWorkspace(
+    viewModel: ChatViewModel,
+    model: LlmModel,
+    snackbarHostState: SnackbarHostState,
+    onOpenHistoryDrawer: () -> Unit,
+    onNavigateToModelSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val messages by viewModel.messages.collectAsState()
+    val phase by viewModel.phase.collectAsState()
+    val conversationTitle by viewModel.conversationTitle.collectAsState()
+    val activeConversationId by viewModel.activeConversationId.collectAsState()
+    val draft by viewModel.inputText.collectAsState()
+    val selectedFile by viewModel.selectedFile.collectAsState()
+    val thinkingEnabled by viewModel.thinkingEnabled.collectAsState()
+    val reasoningEffort by viewModel.reasoningEffort.collectAsState()
+    val effortOptions by viewModel.reasoningEffortOptions.collectAsState()
+    val mcpEnabled by viewModel.mcpEnabled.collectAsState()
+    val mcpServers by viewModel.mcpServers.collectAsState()
+    val editingMessageId by viewModel.editingMessageId.collectAsState()
+    val editingText by viewModel.editingText.collectAsState()
+
+    val isGenerating = phase != ChatPhase.Idle
+    val mcpAvailable = remember(mcpServers) { mcpServers.any { it.enabled } }
+    val enabledMcpCount = remember(mcpServers) { mcpServers.count { it.enabled } }
+
+    var optionsExpanded by rememberSaveable { mutableStateOf(false) }
+    var focusRequest by remember { mutableStateOf(0) }
+
+    val listState = rememberSaveable(
+        activeConversationId,
+        saver = LazyListState.Saver
+    ) {
+        LazyListState()
+    }
+
+    // 每次请求开始时只定位一次：发送 / 重试 / 重新生成 / 编辑后重发
+    LaunchedEffect(viewModel, listState) {
+        viewModel.scrollToLatest.collect {
+            runCatching { listState.animateScrollToItem(0) }
+        }
+    }
+
+    // 用户翻到历史位置时，右下角给一个回到底部的入口
+    val scrolledAway by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 1 }
+    }
+
+    val allowImages = model.supportsImageInput
+
+    fun handlePickedFile(uri: android.net.Uri?, allowImage: Boolean) {
+        if (uri == null) return
+        scope.launch {
+            val file: SelectedFile? = withContext(Dispatchers.IO) {
+                selectFileFromUri(context, uri, allowImages = allowImage)
+            }
+            if (file != null) {
+                viewModel.setSelectedFile(file)
+            } else {
+                snackbarHostState.showSnackbar(context.getString(R.string.chat_file_read_error))
+            }
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            handlePickedFile(result.data?.data, allowImage = false)
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        handlePickedFile(uri, allowImage = true)
+    }
+
+    val photoPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    fun hasPhotoPermission(): Boolean = when {
+        Build.VERSION.SDK_INT >= 34 -> {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_IMAGES
+            ) == PackageManager.PERMISSION_GRANTED ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_IMAGES
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        else -> {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    val photoPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        if (hasPhotoPermission()) {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.chat_photo_permission_required)
+                )
+            }
+        }
+    }
+
+    val launchPhotoPicker: () -> Unit = {
+        if (hasPhotoPermission()) {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } else {
+            photoPermissionLauncher.launch(photoPermission)
+        }
+    }
+
+    val headerTitle = conversationTitle?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.chat_new_chat_title)
+
+    val idleSubtitle = model.name
+    val subtitle = when (phase) {
+        ChatPhase.Preparing -> stringResource(R.string.chat_status_preparing)
+        ChatPhase.Thinking -> stringResource(R.string.message_thinking_in_progress)
+        ChatPhase.Streaming -> stringResource(R.string.chat_status_streaming)
+        ChatPhase.Tooling -> stringResource(R.string.chat_status_tooling)
+        ChatPhase.Idle -> idleSubtitle
+    }
+
+    // 应用在 Android 15+ 上默认进入 edge-to-edge：系统不会为了键盘缩小窗口，
+    // 只会把 IME 高度作为 inset 上报。因此这里必须自己消费 ime inset，
+    // 否则输入栏会被键盘整块盖住（旧版就存在这个问题）。
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(chatBackgroundBrush())
+            .imePadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            ChatHeader(
+                title = headerTitle,
+                subtitle = subtitle,
+                subtitleHighlighted = phase != ChatPhase.Idle,
+                onOpenHistory = onOpenHistoryDrawer,
+                onNewConversation = viewModel::clearChat,
+                newConversationEnabled = !isGenerating,
+                scrolled = scrolledAway
+            )
+
+            Box(modifier = Modifier.weight(1f)) {
+                if (messages.isEmpty()) {
+                    ChatEmptyState(
+                        modelName = model.name,
+                        thinkingEnabled = thinkingEnabled,
+                        onSuggestion = { suggestion ->
+                            viewModel.updateInputText(suggestion)
+                            focusRequest += 1
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    ChatMessageList(
+                        messages = messages,
+                        listState = listState,
+                        isGenerating = isGenerating,
+                        editingMessageId = editingMessageId,
+                        editingText = editingText,
+                        onEditTextChange = viewModel::updateEditingText,
+                        onSaveEdit = viewModel::saveEditedMessage,
+                        onCancelEdit = viewModel::cancelEditing,
+                        onEdit = viewModel::startEditing,
+                        onRegenerate = viewModel::regenerateMessage,
+                        onCopy = { message -> copyMessage(context, message) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // 回到底部：只在真正翻走了才出现，避免常驻遮挡内容
+                JumpToLatestOverlay(
+                    visible = scrolledAway && messages.isNotEmpty(),
+                    onClick = { scope.launch { runCatching { listState.animateScrollToItem(0) } } },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 12.dp)
+                )
+
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = optionsExpanded,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = ChatTokens.chromeInset, end = ChatTokens.chromeInset, bottom = 8.dp)
+                ) {
+                    GenerationOptionsPanel(
+                        thinkingSupported = model.supportsThinking,
+                        thinkingEnabled = thinkingEnabled,
+                        onThinkingChange = viewModel::setThinkingEnabled,
+                        effort = reasoningEffort,
+                        effortOptions = effortOptions,
+                        onEffortChange = viewModel::setReasoningEffort,
+                        mcpAvailable = mcpAvailable,
+                        mcpEnabled = mcpEnabled,
+                        onMcpChange = viewModel::setMcpEnabled,
+                        mcpServerCount = enabledMcpCount,
+                        onClose = { optionsExpanded = false }
+                    )
+                }
+            }
+
+            ChatComposer(
+                draft = draft,
+                onDraftChange = viewModel::updateInputText,
+                onSend = {
+                    optionsExpanded = false
+                    viewModel.sendMessage()
+                },
+                onStop = viewModel::stopGenerating,
+                isBusy = isGenerating,
+                selectedFile = selectedFile,
+                imagePickEnabled = allowImages,
+                onAddFile = { filePickerLauncher.launch(createFilePickerIntent()) },
+                onAddImage = launchPhotoPicker,
+                onRemoveFile = viewModel::clearSelectedFile,
+                optionsExpanded = optionsExpanded,
+                onToggleOptions = { optionsExpanded = !optionsExpanded },
+                optionsDirty = (model.supportsThinking && !thinkingEnabled) ||
+                    (mcpAvailable && !mcpEnabled),
+                focusRequest = focusRequest
+            )
+        }
+    }
+}
+
+/** 页面底色：顶部一层极淡的主色，向下过渡到 surface，让内容区不显得空 */
+@Composable
+private fun chatBackgroundBrush(): Brush {
+    val surface = MaterialTheme.colorScheme.surface
+    val tint = MaterialTheme.colorScheme.primary
+    return remember(surface, tint) {
+        Brush.verticalGradient(
+            colors = listOf(
+                tint.copy(alpha = 0.06f),
+                surface,
+                surface
+            )
+        )
+    }
+}
+
+/**
+ * 回到底部的浮层。
+ *
+ * 单独抽一个 composable 而不是直接写 [AnimatedVisibility]：
+ * 该调用点位于 Box / Column 两层作用域内，直接写会命中
+ * ColumnScope 的 AnimatedVisibility 重载而无法解析到全局版本。
+ */
+@Composable
+private fun JumpToLatestOverlay(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.85f),
+        exit = fadeOut() + scaleOut(targetScale = 0.85f)
+    ) {
+        JumpToLatestButton(onClick = onClick)
+    }
+}
+
+@Composable
+private fun JumpToLatestButton(onClick: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 3.dp,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Filled.ArrowDownward,
+                contentDescription = stringResource(R.string.chat_jump_to_latest),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** 复制一条消息：正文分段 + 最终回答，顺序拼回纯文本 */
+private fun copyMessage(context: Context, message: Message) {
+    val text = buildString {
+        message.segments.filterIsInstance<McpSegment.Text>().forEach { segment ->
+            if (segment.text.isNotBlank()) {
+                append(segment.text)
+                append("\n\n")
+            }
+        }
+        append(message.text)
+    }.trim()
+
+    if (text.isEmpty()) return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("OpenDroidChat", text))
+}

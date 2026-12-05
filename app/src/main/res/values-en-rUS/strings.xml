@@ -277,4 +277,36 @@
     <string name="chat_chip_mcp_desc">Allow the model to call MCP server tools</string>
     <string name="chip_on">On</string>
     <string name="chip_off">Off</string>
+
+    <!-- Chat screen: header / status / empty state -->
+    <string name="chat_new_chat_title">New chat</string>
+    <string name="chat_status_preparing">Connecting…</string>
+    <string name="chat_status_streaming">Generating…</string>
+    <string name="chat_status_tooling">Calling tools…</string>
+    <string name="chat_stop_generating">Stop generating</string>
+    <string name="chat_jump_to_latest">Jump to latest</string>
+    <string name="chat_copy">Copy</string>
+    <string name="chat_copied">Copied</string>
+    <string name="chat_empty_tagline">Ask for code, explanations, or copywriting</string>
+    <string name="chat_empty_subtitle">Model · %1$s</string>
+    <string name="chat_suggestions_title">Try asking</string>
+    <string name="chat_suggestion_explain">Explain a complex idea with a real-life analogy</string>
+    <string name="chat_suggestion_code">Write a short snippet of code and explain it line by line</string>
+    <string name="chat_suggestion_rewrite">Polish this paragraph so it reads clearer and more natural</string>
+    <string name="chat_suggestion_summarize">Summarize a long piece of content into 5 key points</string>
+    <string name="chat_day_today">Today</string>
+    <string name="chat_day_yesterday">Yesterday</string>
+
+    <!-- Chat screen: generation options -->
+    <string name="chat_options_title">Generation options</string>
+    <string name="chat_options_done">Done</string>
+    <string name="chat_options_empty">This model has no adjustable generation options</string>
+    <string name="chat_options_mcp_count">%1$d MCP servers enabled</string>
+    <string name="message_mcp_duration">%1$d ms</string>
+
+    <!-- Conversation drawer -->
+    <string name="history_earlier">Earlier</string>
+    <string name="history_close">Close</string>
+    <string name="history_search_hint">Search chats</string>
+    <string name="history_search_empty">No matching chats</string>
 </resources>

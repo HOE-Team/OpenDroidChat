@@ -277,4 +277,36 @@
     <string name="chat_chip_mcp_desc">允許模型呼叫 MCP 伺服器工具</string>
     <string name="chip_on">開</string>
     <string name="chip_off">關</string>
+
+    <!-- 聊天頁：頂欄 / 狀態 / 空狀態 -->
+    <string name="chat_new_chat_title">新對話</string>
+    <string name="chat_status_preparing">正在連線…</string>
+    <string name="chat_status_streaming">正在生成…</string>
+    <string name="chat_status_tooling">正在呼叫工具…</string>
+    <string name="chat_stop_generating">停止生成</string>
+    <string name="chat_jump_to_latest">回到最新</string>
+    <string name="chat_copy">複製</string>
+    <string name="chat_copied">已複製</string>
+    <string name="chat_empty_tagline">寫程式、解釋概念、潤飾文字，都可以直接問</string>
+    <string name="chat_empty_subtitle">目前模型 · %1$s</string>
+    <string name="chat_suggestions_title">試試這樣問</string>
+    <string name="chat_suggestion_explain">用一個生活化的類比，幫我理解一個複雜概念</string>
+    <string name="chat_suggestion_code">幫我寫一段程式，並逐行解釋思路</string>
+    <string name="chat_suggestion_rewrite">幫我潤飾這段話，讓表達更清晰自然</string>
+    <string name="chat_suggestion_summarize">把一段長內容總結成 5 個要點</string>
+    <string name="chat_day_today">今天</string>
+    <string name="chat_day_yesterday">昨天</string>
+
+    <!-- 聊天頁：生成選項面板 -->
+    <string name="chat_options_title">生成選項</string>
+    <string name="chat_options_done">完成</string>
+    <string name="chat_options_empty">目前模型沒有可調整的生成選項</string>
+    <string name="chat_options_mcp_count">已啟用 %1$d 個 MCP 伺服器</string>
+    <string name="message_mcp_duration">%1$d ms</string>
+
+    <!-- 歷史對話抽屜 -->
+    <string name="history_earlier">更早</string>
+    <string name="history_close">關閉</string>
+    <string name="history_search_hint">搜尋對話</string>
+    <string name="history_search_empty">沒有符合的對話</string>
 </resources>

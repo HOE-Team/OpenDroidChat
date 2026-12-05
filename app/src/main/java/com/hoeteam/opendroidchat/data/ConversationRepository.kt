@@ -6,6 +6,7 @@ The source code is open-sourced under the MIT License.
 package com.hoeteam.opendroidchat.data
 
 import android.content.Context
+import android.util.Base64
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
@@ -18,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.reflect.Type
+import java.util.UUID
 
 /**
  * 历史对话的本地存储。
@@ -63,7 +65,13 @@ class ConversationRepository(context: Context) {
     /** 读取某个会话的完整内容，不存在或损坏时返回 null */
     suspend fun load(conversationId: String): Conversation? = withContext(Dispatchers.IO) {
         mutex.withLock {
-            readConversation(conversationFile(conversationId))
+            val loaded = readConversation(conversationFile(conversationId)) ?: return@withLock null
+            val (migrated, changed) = externalizeAttachments(loaded)
+            if (changed) {
+                // 把旧 JSON 里的 Base64/文本清掉，避免下次打开重复迁移
+                writeAtomically(conversationFile(conversationId), gson.toJson(migrated))
+            }
+            migrated
         }
     }
 
@@ -136,6 +144,57 @@ class ConversationRepository(context: Context) {
             // 索引损坏时返回 null，交给重建逻辑兜底
             null
         }
+    }
+
+    /**
+     * 兼容旧历史：旧版本的 SelectedFile 把文本/Base64 图片直接存在 JSON 里。
+     * 加载时把它们搬到 attachments 文件，并把消息里的 content 清空，
+     * 避免打开旧会话后整份附件继续常驻内存。
+     */
+    private fun externalizeAttachments(conversation: Conversation): Pair<Conversation, Boolean> {
+        var changed = false
+        val attachments = File(directory.parentFile ?: directory, "attachments").apply { mkdirs() }
+
+        val messages = conversation.messages.map { message ->
+            val selected = message.selectedFile
+            if (selected == null ||
+                !selected.localPath.isNullOrBlank() ||
+                selected.content.isEmpty()
+            ) {
+                message
+            } else {
+                val bytes = if (selected.isImage) {
+                    runCatching {
+                        Base64.decode(selected.content, Base64.NO_WRAP)
+                    }.getOrNull()
+                } else {
+                    selected.content.toByteArray(Charsets.UTF_8)
+                }
+
+                if (bytes == null) {
+                    message
+                } else {
+                    runCatching {
+                        val extension = selected.fileName.substringAfterLast('.', "")
+                            .takeIf { it.isNotBlank() }
+                            ?.let { ".$it" }
+                            .orEmpty()
+                        val target = File(attachments, UUID.randomUUID().toString() + extension)
+                        target.writeBytes(bytes)
+                        changed = true
+                        message.copy(
+                            selectedFile = selected.copy(
+                                content = "",
+                                localPath = target.absolutePath
+                            )
+                        )
+                    }.getOrDefault(message)
+                }
+            }
+        }
+
+        val migrated = if (changed) conversation.copy(messages = messages) else conversation
+        return migrated to changed
     }
 
     private fun readConversation(file: File): Conversation? {

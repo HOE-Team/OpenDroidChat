@@ -6,6 +6,7 @@ The source code is open-sourced under the MIT License.
 package com.hoeteam.opendroidchat.viewmodel
 
 import android.content.Context
+import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hoeteam.opendroidchat.data.*
@@ -15,15 +16,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
 import java.util.UUID
 
 /**
@@ -193,9 +197,6 @@ class ChatViewModel(
     private val _editingText = MutableStateFlow("")
     val editingText: StateFlow<String> = _editingText.asStateFlow()
 
-    // 缓存最近一次发送的 API 消息列表，用于重试
-    private var lastApiMessages: List<ApiMessage> = emptyList()
-
     // ------------------- 历史对话状态 -------------------
 
     // 当前会话的持久化实体（内存中的最新快照，用于更新标题/时间）
@@ -228,10 +229,15 @@ class ChatViewModel(
     }
 
     fun setSelectedFile(file: SelectedFile?) {
+        val old = _selectedFile.value
+        if (old?.localPath != file?.localPath) {
+            deleteAttachment(old?.localPath)
+        }
         _selectedFile.value = file
     }
 
     fun clearSelectedFile() {
+        deleteAttachment(_selectedFile.value?.localPath)
         _selectedFile.value = null
     }
 
@@ -280,8 +286,7 @@ class ChatViewModel(
         // 截断后的对话已经是新的历史版本，先保存再请求
         persistActiveConversation()
 
-        val apiMessages = buildApiMessages()
-        launchRequest(model, apiMessages)
+        launchRequest(model)
     }
 
     /**
@@ -298,8 +303,7 @@ class ChatViewModel(
         _messages.update { list -> list.subList(0, idx) }
         persistActiveConversation()
 
-        val apiMessages = buildApiMessages()
-        launchRequest(model, apiMessages)
+        launchRequest(model)
     }
 
     /**
@@ -308,8 +312,6 @@ class ChatViewModel(
     fun retryLastRequest() {
         if (isBusy) return
         val model = activeModel ?: return
-        val cachedMessages = lastApiMessages
-        if (cachedMessages.isEmpty()) return
 
         // 移除最后一条错误消息；错误用字段标记，不再靠文案判断
         _messages.update { list ->
@@ -321,7 +323,8 @@ class ChatViewModel(
             }
         }
 
-        launchRequest(model, cachedMessages)
+        // 不在内存里缓存整份附件/API 消息，重试时重新按需构建
+        launchRequest(model)
     }
 
     fun sendMessage() {
@@ -353,48 +356,107 @@ class ChatViewModel(
         // 立即落盘：即使随后请求失败或进程被杀，用户的输入也不会丢
         persistActiveConversation()
 
-        launchRequest(model, buildApiMessages())
+        launchRequest(model)
     }
 
     /**
-     * 统一发起一次请求：先建立助手占位消息，再把阶段切到 Preparing。
+     * 停止当前生成。
      *
-     * 占位消息从请求开始就存在，所以列表的 item 数量只在“用户发送”时变化，
-     * 不会因为“加载指示器出现/消失”而抖动；流式期间只改这一条消息的内容。
+     * 取消请求协程后，executeChatRequest 的 finally 会复位阶段并落盘；
+     * 这里再主动收尾一次，保证：
+     * - 不会留下一个永远停在"流式中"的占位气泡；
+     * - 如果一个 token 都还没收到，就直接把空气泡删掉，而不是留一条空白消息。
      */
-    private fun launchRequest(baseModel: LlmModel, apiMessages: List<ApiMessage>) {
-        if (apiMessages.isEmpty()) {
-            postError("没有可发送的消息", canRetry = false)
-            return
+    fun stopGenerating() {
+        val job = generationJob
+        generationJob = null
+        job?.cancel()
+
+        _phase.value = ChatPhase.Idle
+        _messages.update { list ->
+            val settled = list.map { message ->
+                if (message.isStreaming || message.isThinkingStreaming) {
+                    message.copy(isStreaming = false, isThinkingStreaming = false)
+                } else {
+                    message
+                }
+            }
+            val last = settled.lastOrNull()
+            if (last != null &&
+                last.sender == Sender.LLM &&
+                last.text.isBlank() &&
+                last.reasoningText.isNullOrBlank() &&
+                last.segments.isEmpty()
+            ) {
+                settled.dropLast(1)
+            } else {
+                settled
+            }
         }
+        persistActiveConversation()
+    }
+
+    /**
+     * 统一发起一次请求。
+     *
+     * API 消息不再常驻缓存：每次发送/重试都在 IO 上按需读取附件并构建，
+     * 请求结束即随协程释放，避免图片 Base64/文本附件反复复制后 OOM。
+     */
+    private fun launchRequest(baseModel: LlmModel) {
         if (isBusy) return
 
         cancelEditing()
-        lastApiMessages = apiMessages
         _phase.value = ChatPhase.Preparing
         generationJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
+                val apiMessages = buildApiMessages()
+                if (apiMessages.isEmpty()) {
+                    postError("没有可发送的消息", canRetry = false)
+                    _phase.value = ChatPhase.Idle
+                    return@launch
+                }
                 executeChatRequest(baseModel, apiMessages)
+            } catch (e: CancellationException) {
+                // buildApiMessages 阶段被取消时不会进入 executeChatRequest，
+                // 这里复位，避免切模型后 clearChat 被 isBusy 拦住。
+                _phase.value = ChatPhase.Idle
+                throw e
+            } catch (e: Exception) {
+                postError(
+                    "读取附件失败：${e.localizedMessage ?: e.message ?: "未知错误"}",
+                    canRetry = false
+                )
+                _phase.value = ChatPhase.Idle
             } finally {
-                generationJob = null
+                // 只有当前协程仍是"正在生成"的那一个时才清空，
+                // 避免停止旧请求的收尾动作把刚发起的新请求抹掉
+                if (generationJob === coroutineContext[Job]) {
+                    generationJob = null
+                }
             }
         }.also { it.start() }
-        // 占位消息已经在 executeChatRequest 里同步插入，现在请求列表定位一次。
         // 用户发送时这里会直接对准新消息；流式期间不会再有第二次滚动。
         _scrollToLatest.tryEmit(Unit)
     }
 
     /**
-     * 构建发送给 API 的消息列表
+     * 构建发送给 API 的消息列表。
+     *
+     * 附件内容在这里按需从本地文件读取，构建完的 API 消息只活在本次请求
+     * 协程里；不再缓存到 ViewModel 字段，也不写回聊天消息。
      */
-    private fun buildApiMessages(): List<ApiMessage> {
-        return _messages.value
+    private suspend fun buildApiMessages(): List<ApiMessage> = withContext(Dispatchers.IO) {
+        _messages.value
             .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
             .mapNotNull { msg ->
                 val file = msg.selectedFile
                 val textContent = when {
                     file?.isImage == true -> msg.text
-                    file != null -> buildUserMessageText(msg.text, file)
+                    file != null -> buildUserMessageText(
+                        msg.text,
+                        file,
+                        readAttachmentText(file)
+                    )
                     msg.sender == Sender.LLM -> buildAssistantContent(msg)
                     else -> msg.text
                 }
@@ -404,7 +466,7 @@ class ChatViewModel(
                 }
 
                 val content = if (msg.sender == Sender.USER && file?.isImage == true) {
-                    buildImageContent(msg.text, file)
+                    buildImageContent(msg.text, file, readAttachmentBase64(file))
                 } else {
                     JsonPrimitive(textContent)
                 }
@@ -416,8 +478,38 @@ class ChatViewModel(
             }
     }
 
+    /** 新附件从磁盘读取；旧历史数据仍可能把内容直接存在 content 里。 */
+    private fun readAttachmentText(file: SelectedFile): String {
+        val path = file.localPath
+        if (!path.isNullOrBlank()) {
+            val local = File(path)
+            if (!local.exists()) {
+                throw IllegalStateException("附件文件已失效：${file.fileName}")
+            }
+            return local.readText()
+        }
+        return file.content
+    }
+
+    /** 图片读取为 Base64；返回值只在本次请求构建期间使用。 */
+    private fun readAttachmentBase64(file: SelectedFile): String {
+        val path = file.localPath
+        if (!path.isNullOrBlank()) {
+            val local = File(path)
+            if (!local.exists()) {
+                throw IllegalStateException("附件文件已失效：${file.fileName}")
+            }
+            return Base64.encodeToString(local.readBytes(), Base64.NO_WRAP)
+        }
+        return file.content
+    }
+
     /** 构建 OpenAI 兼容的多模态用户消息：文字 + base64 图片。 */
-    private fun buildImageContent(text: String, file: SelectedFile): JsonElement {
+    private fun buildImageContent(
+        text: String,
+        file: SelectedFile,
+        base64: String
+    ): JsonElement {
         return buildJsonArray {
             if (text.isNotBlank()) {
                 add(
@@ -435,7 +527,7 @@ class ChatViewModel(
                         buildJsonObject {
                             put(
                                 "url",
-                                "data:${file.mimeType ?: "image/jpeg"};base64,${file.content}"
+                                "data:${file.mimeType ?: "image/jpeg"};base64,$base64"
                             )
                         }
                     )
@@ -722,14 +814,16 @@ class ChatViewModel(
         }
     }
 
-    private fun buildUserMessageText(text: String, file: SelectedFile?): String {
-        if (file == null) return text
-        val fileInfo = if (text.isBlank()) {
-            "以下文件内容：\n文件名：${file.fileName}\n```\n${file.content}\n```"
+    private fun buildUserMessageText(
+        text: String,
+        file: SelectedFile,
+        fileContent: String
+    ): String {
+        return if (text.isBlank()) {
+            "以下文件内容：\n文件名：${file.fileName}\n```\n$fileContent\n```"
         } else {
-            "$text\n\n以下文件内容：\n文件名：${file.fileName}\n```\n${file.content}\n```"
+            "$text\n\n以下文件内容：\n文件名：${file.fileName}\n```\n$fileContent\n```"
         }
-        return fileInfo
     }
 
     /** 追加一条消息：复制原列表后 add，避免 update{} 的整表映射 */
@@ -920,8 +1014,8 @@ class ChatViewModel(
         _activeConversationId.value = conversation.id
         _conversationTitle.value = conversation.title.ifBlank { null }
         lastMessageId = maxOf(lastMessageId, restoredMessages.maxOfOrNull { it.id } ?: 0L)
-        lastApiMessages = buildApiMessages()
         _inputText.value = ""
+        deleteAttachment(_selectedFile.value?.localPath)
         _selectedFile.value = null
         cancelEditing()
     }
@@ -933,9 +1027,9 @@ class ChatViewModel(
         _conversationTitle.value = null
         _phase.value = ChatPhase.Idle
         _messages.value = emptyList()
-        lastApiMessages = emptyList()
         cancelEditing()
         _inputText.value = ""
+        deleteAttachment(_selectedFile.value?.localPath)
         _selectedFile.value = null
         viewModelScope.launch {
             persistenceMutex.withLock { settingsRepository.setActiveConversationId(null) }

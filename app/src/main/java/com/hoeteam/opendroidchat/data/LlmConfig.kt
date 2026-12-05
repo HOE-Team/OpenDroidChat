@@ -133,9 +133,10 @@ data class SelectedFile(
     val uri: String,
     val fileName: String,
     val isCodeFile: Boolean,
-    val content: String, // 文本文件为正文；图片为 Base64
+    val content: String = "", // 旧数据兼容；新数据只存 localPath，内容按需读取
     val isImage: Boolean = false,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val localPath: String? = null // 附件落盘路径，避免整份内容常驻历史消息
 )
 
 // ----------------- API 传输数据模型 (OpenAI 兼容协议) -----------------

@@ -1,0 +1,427 @@
+/*
+OpenDroidChat — Chat composer
+Copyright (C) 2025-2026 HOE Team. All rights reserved.
+The source code is open-sourced under the MIT License.
+*/
+package com.hoeteam.opendroidchat.ui.chat
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hoeteam.opendroidchat.R
+import com.hoeteam.opendroidchat.data.SelectedFile
+
+/**
+ * 输入栏。
+ *
+ * 设计取舍：
+ * - 只有一个容器：附件、输入区、工具栏都在同一张卡片里，视觉上是一件事；
+ * - 发送按钮在生成时变成「停止」，用户随时能中断一条跑偏的回答；
+ * - 思考 / MCP 这类低频开关收进右侧的调节按钮，不再常驻占一行高度，
+ *   但开启时按钮上会亮一个圆点，状态仍然一眼可见；
+ * - 键盘让位交给系统窗口处理（与旧版一致），这里不加 imePadding，
+ *   避免系统 resize 和 Compose padding 叠加把输入栏顶到屏幕中间。
+ */
+@Composable
+internal fun ChatComposer(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    isBusy: Boolean,
+    selectedFile: SelectedFile?,
+    imagePickEnabled: Boolean,
+    onAddFile: () -> Unit,
+    onAddImage: () -> Unit,
+    onRemoveFile: () -> Unit,
+    optionsExpanded: Boolean,
+    onToggleOptions: () -> Unit,
+    optionsDirty: Boolean,
+    focusRequest: Int,
+    modifier: Modifier = Modifier
+) {
+    val canSend = (draft.isNotBlank() || selectedFile != null) && !isBusy
+    val focusRequester = remember { FocusRequester() }
+
+    // 点击首屏的起手问题后，把焦点交回输入框，用户可以立刻接着改
+    LaunchedEffect(focusRequest) {
+        if (focusRequest > 0) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = ChatTokens.chromeInset)
+    ) {
+        if (selectedFile != null) {
+            AttachmentPreview(
+                file = selectedFile,
+                onRemove = onRemoveFile,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ChatTokens.composerShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, chatHairline()),
+            shadowElevation = 2.dp
+        ) {
+            Column {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .heightIn(min = 48.dp)
+                        .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp),
+                    enabled = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 22.sp
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                    maxLines = 6,
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.chat_input_placeholder),
+                                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 10.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AttachButton(
+                        imagePickEnabled = imagePickEnabled,
+                        enabled = !isBusy,
+                        onAddFile = onAddFile,
+                        onAddImage = onAddImage
+                    )
+
+                    OptionsButton(
+                        expanded = optionsExpanded,
+                        dirty = optionsDirty,
+                        onClick = onToggleOptions
+                    )
+
+                    Spacer(Modifier.weight(1f))
+
+                    SendStopButton(
+                        isBusy = isBusy,
+                        canSend = canSend,
+                        onSend = onSend,
+                        onStop = onStop
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.chat_ai_disclaimer),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun AttachButton(
+    imagePickEnabled: Boolean,
+    enabled: Boolean,
+    onAddFile: () -> Unit,
+    onAddImage: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(imagePickEnabled) {
+        if (!imagePickEnabled) menuOpen = false
+    }
+
+    Box {
+        IconButton(
+            onClick = {
+                if (imagePickEnabled) menuOpen = true else onAddFile()
+            },
+            enabled = enabled,
+            modifier = Modifier.size(38.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(
+                    if (imagePickEnabled) R.string.chat_add_attachment else R.string.chat_add_file
+                ),
+                modifier = Modifier.size(21.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_attach_file)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(20.dp))
+                },
+                onClick = {
+                    menuOpen = false
+                    onAddFile()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_attach_image)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(20.dp))
+                },
+                onClick = {
+                    menuOpen = false
+                    onAddImage()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OptionsButton(
+    expanded: Boolean,
+    dirty: Boolean,
+    onClick: () -> Unit
+) {
+    Box {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(38.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Tune,
+                contentDescription = stringResource(R.string.chat_options_title),
+                modifier = Modifier.size(20.dp),
+                tint = if (expanded) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+        // 有非默认设置时亮一个小圆点，避免"开关藏在面板里就忘了"
+        if (dirty && !expanded) {
+            ActiveDot(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SendStopButton(
+    isBusy: Boolean,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.9f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "SendButtonScale"
+    )
+
+    val container: Color = when {
+        isBusy -> MaterialTheme.colorScheme.errorContainer
+        canSend -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val content: Color = when {
+        isBusy -> MaterialTheme.colorScheme.onErrorContainer
+        canSend -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    }
+    val enabled = isBusy || canSend
+    val stopLabel = stringResource(R.string.chat_stop_generating)
+    val sendLabel = stringResource(R.string.chat_send)
+
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = { if (isBusy) onStop() else onSend() }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Crossfade(targetState = isBusy, label = "SendStopCrossfade") { busy ->
+            if (busy) {
+                Icon(
+                    imageVector = Icons.Filled.Stop,
+                    contentDescription = stopLabel,
+                    modifier = Modifier.size(20.dp),
+                    tint = content
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = sendLabel,
+                    modifier = Modifier.size(18.dp),
+                    tint = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentPreview(
+    file: SelectedFile,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, chatHairline())
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(9.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = when {
+                        file.isImage -> Icons.Filled.Image
+                        file.isCodeFile -> Icons.Filled.Code
+                        else -> Icons.Filled.Description
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = file.fileName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(
+                        if (file.isImage) R.string.chat_attach_image else R.string.chat_attach_file
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.chat_remove_file),
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}

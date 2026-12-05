@@ -1,0 +1,391 @@
+/*
+OpenDroidChat — Chat message item
+Copyright (C) 2025-2026 HOE Team. All rights reserved.
+The source code is open-sourced under the MIT License.
+*/
+package com.hoeteam.opendroidchat.ui.chat
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hoeteam.opendroidchat.R
+import com.hoeteam.opendroidchat.data.McpSegment
+import com.hoeteam.opendroidchat.data.Message
+import com.hoeteam.opendroidchat.data.Sender
+import com.hoeteam.opendroidchat.ui.components.MarkdownText
+import kotlinx.coroutines.delay
+
+/**
+ * 一条消息的表现层。
+ *
+ * 这是本次重构里最大的取向变化：
+ * - 用户消息仍然是右侧气泡（它需要"我"的身份）；
+ * - 助手回答不再套气泡，直接铺在页面底色上，只有正文左边缘的一条基线。
+ *   长回答、代码块、表格因此能拿到整屏宽度，不再被"左右各 60dp"的留白挤窄；
+ * - 操作按钮默认只出现在最近一条消息下面，点一下消息体可以随时展开，
+ *   避免每条历史消息都挂着一排按钮。
+ */
+@Composable
+internal fun ChatMessageItem(
+    message: Message,
+    isLatestInRole: Boolean,
+    isEditing: Boolean,
+    editingText: String,
+    onEditTextChange: (String) -> Unit,
+    onSaveEdit: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onEdit: () -> Unit,
+    onRegenerate: () -> Unit,
+    onCopy: () -> Unit,
+    actionsRevealed: Boolean,
+    onToggleActions: () -> Unit,
+    isGenerating: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val isUser = message.sender == Sender.USER
+    val showActions = !isEditing &&
+        !message.isStreaming &&
+        !isGenerating &&
+        (isLatestInRole || actionsRevealed)
+
+    val toggleInteraction = remember { MutableInteractionSource() }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = toggleInteraction,
+                    indication = null,
+                    enabled = !isEditing && !message.isStreaming,
+                    onClick = onToggleActions
+                )
+        ) {
+            when {
+                message.isError -> ErrorMessageBlock(message)
+                isUser -> UserMessageBlock(
+                    message = message,
+                    isEditing = isEditing,
+                    editingText = editingText,
+                    onEditTextChange = onEditTextChange,
+                    onSaveEdit = onSaveEdit,
+                    onCancelEdit = onCancelEdit
+                )
+
+                else -> AssistantMessageBlock(message)
+            }
+        }
+
+        if (showActions) {
+            Spacer(Modifier.height(2.dp))
+            MessageActions(
+                isUser = isUser,
+                isError = message.isError,
+                onCopy = onCopy,
+                onEdit = onEdit,
+                onRegenerate = onRegenerate,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageActions(
+    isUser: Boolean,
+    isError: Boolean,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onRegenerate: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
+
+    // 用户消息的按钮跟着气泡靠右，助手消息靠左，和正文的视觉基线保持一致
+    Row(
+        modifier = modifier,
+        horizontalArrangement = if (isUser) {
+            Arrangement.spacedBy(2.dp, Alignment.End)
+        } else {
+            Arrangement.spacedBy(2.dp, Alignment.Start)
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        QuietAction(
+            icon = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+            label = stringResource(
+                if (copied) R.string.chat_copied else R.string.chat_copy
+            ),
+            onClick = {
+                onCopy()
+                copied = true
+            },
+            tint = if (copied) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+
+        if (isError) {
+            QuietAction(
+                icon = Icons.Filled.Refresh,
+                label = stringResource(R.string.chat_retry),
+                onClick = onRegenerate
+            )
+        } else if (isUser) {
+            QuietAction(
+                icon = Icons.Filled.Edit,
+                label = stringResource(R.string.message_edit),
+                onClick = onEdit
+            )
+        } else {
+            QuietAction(
+                icon = Icons.Filled.Refresh,
+                label = stringResource(R.string.message_regenerate),
+                onClick = onRegenerate
+            )
+        }
+    }
+}
+
+@Composable
+private fun UserMessageBlock(
+    message: Message,
+    isEditing: Boolean,
+    editingText: String,
+    onEditTextChange: (String) -> Unit,
+    onSaveEdit: () -> Unit,
+    onCancelEdit: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End
+    ) {
+        Surface(
+            shape = ChatTokens.userBubbleShape,
+            color = if (isEditing) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+            modifier = Modifier.widthIn(max = ChatTokens.userBubbleMaxWidth)
+        ) {
+            if (isEditing) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)) {
+                    BasicTextField(
+                        value = editingText,
+                        onValueChange = onEditTextChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 40.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            lineHeight = 24.sp
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                        maxLines = 8
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onCancelEdit,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.message_edit_cancel),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        TextButton(
+                            onClick = onSaveEdit,
+                            enabled = editingText.isNotBlank(),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.message_edit_save),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                    if (message.text.isNotBlank()) {
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    message.selectedFile?.let { file ->
+                        if (message.text.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        MessageAttachmentChip(
+                            file = file,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantMessageBlock(message: Message) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        message.segments.forEach { segment ->
+            when (segment) {
+                is McpSegment.Thinking -> {
+                    if (segment.text.isNotBlank()) {
+                        ThinkingBlock(reasoning = segment.text, isStreaming = false)
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+
+                is McpSegment.Text -> {
+                    if (segment.text.isNotBlank()) {
+                        MarkdownText(
+                            markdown = segment.text,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            retainState = true
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+
+                is McpSegment.Calls -> {
+                    if (segment.calls.isNotEmpty()) {
+                        ToolCallsBlock(calls = segment.calls)
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            }
+        }
+
+        // 仍在进行的思考内容
+        if (!message.reasoningText.isNullOrBlank()) {
+            ThinkingBlock(
+                reasoning = message.reasoningText,
+                isStreaming = message.isThinkingStreaming
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (message.text.isNotBlank()) {
+            MarkdownText(
+                markdown = message.text,
+                modifier = Modifier.fillMaxWidth(),
+                textColor = MaterialTheme.colorScheme.onSurface,
+                retainState = true
+            )
+        }
+
+        when {
+            // 还没收到任何内容：告诉用户"在等"，而不是留一个空气泡
+            message.isStreaming &&
+                message.text.isBlank() &&
+                message.reasoningText.isNullOrBlank() &&
+                message.segments.isEmpty() -> {
+                WaitingIndicator(modifier = Modifier.padding(vertical = 2.dp))
+            }
+
+            // 正文还在增长：末尾留一个安静的三点，不打断阅读
+            message.isStreaming && message.text.isNotBlank() -> {
+                StreamingTail()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorMessageBlock(message: Message) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.error
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = message.text,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+    }
+}
