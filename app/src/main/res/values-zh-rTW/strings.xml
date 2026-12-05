@@ -316,4 +316,10 @@
     <string name="chat_preview_close">關閉</string>
     <string name="chat_image_load_failed">圖片無法顯示</string>
     <string name="chat_attachments_partial">部分檔案無法讀取，已略過</string>
+
+    <!-- 侧边抽屉导航 -->
+    <string name="drawer_models">模型設定</string>
+    <string name="drawer_mcp">MCP 設定</string>
+    <string name="nav_open_drawer">開啟導覽選單</string>
+    <string name="nav_back">返回</string>
 </resources>

@@ -315,23 +315,12 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
     val isGenerating = chatPhase != ChatPhase.Idle
     val scope = rememberCoroutineScope()
 
-    // 键盘可见性只在导航根节点计算一次：
-    // 底部导航栏的显隐、聊天页输入栏的"紧凑态"都读同一个值，
-    // 避免两处各自读 WindowInsets 时出现短暂不同步（那会让输入栏抖一下）。
+    // 键盘可见性只在导航根节点计算一次，聊天页输入栏的"紧凑态"读这个值。
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
-    val screens = listOf(
-        Destinations.CHAT_SCREEN to stringResource(R.string.nav_chat),
-        Destinations.MODEL_SETTINGS to stringResource(R.string.nav_models),
-        Destinations.MCP_SCREEN to stringResource(R.string.nav_mcp),
-        Destinations.SETTINGS_SCREEN to stringResource(R.string.nav_settings)
-    )
-
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     // 只要打开过法律页面，就视为已阅读，允许点击「同意并继续」
     val isViewingLegal = currentDestination?.route == Destinations.LEGAL_SCREEN
@@ -358,56 +347,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
         }
     }
 
-    @Composable
-    fun NavigationComponent() {
-        // 检查当前路由是否是底部导航栏的路由之一 (只在根屏幕显示导航)
-        val rootRoutes = screens.map { it.first }.toSet()
-        val shouldShowNavigation = currentDestination?.route in rootRoutes
-        
-        if (shouldShowNavigation) {
-            if (isLandscape) {
-                // 横屏时显示 NavigationRail
-                NavigationRail {
-                    screens.forEach { (route, label) ->
-                        NavigationRailItem(
-                            icon = {
-                                when (route) {
-                                    Destinations.CHAT_SCREEN -> Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = label)
-                                    Destinations.MODEL_SETTINGS -> Icon(Icons.Filled.AutoAwesome, contentDescription = label)
-                                    Destinations.MCP_SCREEN -> Icon(Icons.Filled.Storage, contentDescription = label)
-                                    Destinations.SETTINGS_SCREEN -> Icon(Icons.Filled.Settings, contentDescription = label)
-                                    else -> Icon(Icons.Filled.MoreVert, contentDescription = label)
-                                }
-                            },
-                            label = { Text(label) },
-                            selected = currentDestination?.hierarchy?.any { it.route == route } == true,
-                            onClick = { navigateToRootScreen(route) }
-                        )
-                    }
-                }
-            } else {
-                // 竖屏时显示 NavigationBar
-                NavigationBar {
-                    screens.forEach { (route, label) ->
-                        NavigationBarItem(
-                            icon = {
-                                when (route) {
-                                    Destinations.CHAT_SCREEN -> Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = label)
-                                    Destinations.MODEL_SETTINGS -> Icon(Icons.Filled.AutoAwesome, contentDescription = label)
-                                    Destinations.MCP_SCREEN -> Icon(Icons.Filled.Storage, contentDescription = label)
-                                    Destinations.SETTINGS_SCREEN -> Icon(Icons.Filled.Settings, contentDescription = label)
-                                    else -> Icon(Icons.Filled.MoreVert, contentDescription = label)
-                                }
-                            },
-                            label = { Text(label) },
-                            selected = currentDestination?.hierarchy?.any { it.route == route } == true,
-                            onClick = { navigateToRootScreen(route) }
-                        )
-                    }
-                }
-            }
-        }
-    }
+    // 全局导航统一收起抽屉：抽屉是唯一的导航入口，跳转后必须回到内容页
+    val closeDrawer: () -> Unit = { scope.launch { drawerState.close() } }
 
     @Composable
     fun Content(modifier: Modifier = Modifier) {
@@ -420,8 +361,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
             composable(Destinations.CHAT_SCREEN) {
                 ChatScreen(
                     viewModel = viewModel,
-                    // 从聊天页顶栏展开历史对话抽屉
-                    onOpenHistoryDrawer = { scope.launch { drawerState.open() } },
+                    // 聊天页顶栏的菜单键展开侧边抽屉
+                    onOpenDrawer = { scope.launch { drawerState.open() } },
                     // 空配置时跳转到模型列表
                     onNavigateToModelSettings = { navigateToRootScreen(Destinations.MODEL_SETTINGS) },
                     keyboardVisible = imeVisible
@@ -472,7 +413,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     currentDarkTheme = isDarkTheme,
                     onThemeToggle = { themeViewModel.setDarkTheme(it) },
                     onNavigateToAbout = { navController.navigate(Destinations.ABOUT_SCREEN) }, // 导航到 About
-                    onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) } // 导航到 Chat (通过 BNB 机制)
+                    onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) }, // 导航到 Chat
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -505,7 +447,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     viewModel = viewModel,
                     onNavigateToEditServer = { serverId ->
                         navController.navigate("edit_mcp/$serverId")
-                    }
+                    },
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -537,13 +480,17 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        // 只在聊天页允许从屏幕边缘滑出抽屉，避免干扰其它页面的手势
+        // 抽屉是"首页"的侧栏：只有聊天页能从边缘滑出。
+        // 模型 / MCP / 设置已经降为二级页面，它们的顶栏是「返回」。
         gesturesEnabled = currentDestination?.route == Destinations.CHAT_SCREEN,
         drawerContent = {
             ChatHistoryDrawer(
                 conversations = conversations,
                 activeConversationId = activeConversationId,
                 isGenerating = isGenerating,
+                // 当前所在页会在抽屉里高亮
+                modelsSelected = currentDestination?.route == Destinations.MODEL_SETTINGS,
+                mcpSelected = currentDestination?.route == Destinations.MCP_SCREEN,
                 onNewConversation = {
                     if (!isGenerating) {
                         viewModel.clearChat()
@@ -558,33 +505,34 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 },
                 onDeleteConversation = { summary -> viewModel.deleteConversation(summary.id) },
                 onClearAllConversations = { viewModel.deleteAllConversations() },
-                onClose = { scope.launch { drawerState.close() } }
+                onOpenModels = {
+                    navigateToRootScreen(Destinations.MODEL_SETTINGS)
+                    closeDrawer()
+                },
+                onOpenMcp = {
+                    navigateToRootScreen(Destinations.MCP_SCREEN)
+                    closeDrawer()
+                },
+                onOpenSettings = {
+                    navigateToRootScreen(Destinations.SETTINGS_SCREEN)
+                    closeDrawer()
+                },
+                onClose = closeDrawer
             )
         }
     ) {
-        if (isLandscape) {
-            // 横屏布局：左侧 NavigationRail，右侧内容
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationComponent()
-                Content()
-            }
-        } else {
-            // 竖屏布局：底部 NavigationBar，上方内容。键盘弹出时收起导航栏，
-            // 把完整的底部空间让给聊天页的 imePadding。
-            Scaffold(
-                bottomBar = { if (!imeVisible) NavigationComponent() }
-            ) { innerPadding ->
-                // padding 只负责"把内容挪开"，并不等于 insets 已被消费。
-                // 这里显式消费底部 inset，聊天页的 imePadding 才能算出正确的高度差，
-                // 否则导航栏高度会被重复计算一次 —— 表现为输入栏与键盘之间多出一条固定缝隙。
-                Content(
-                    modifier = Modifier
-                        .padding(innerPadding)
-                        .consumeWindowInsets(
-                            WindowInsets(bottom = innerPadding.calculateBottomPadding())
-                        )
-                )
-            }
+        // 导航入口全部收进抽屉后，内容区拿到整块屏幕（横竖屏同一套布局）。
+        // Scaffold 只负责把系统栏 inset 让出来：
+        // padding 只是"把内容挪开"，并不等于 insets 已被消费，所以这里显式消费底部，
+        // 聊天页的 imePadding 才能算出正确的高度差，不会再多算一条导航栏的高度。
+        Scaffold { innerPadding ->
+            Content(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(
+                        WindowInsets(bottom = innerPadding.calculateBottomPadding())
+                    )
+            )
         }
     }
 

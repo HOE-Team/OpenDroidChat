@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +46,7 @@ internal fun ChatHeader(
     title: String,
     subtitle: String,
     subtitleHighlighted: Boolean,
-    onOpenHistory: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onNewConversation: () -> Unit,
     newConversationEnabled: Boolean,
     scrolled: Boolean,
@@ -66,13 +66,13 @@ internal fun ChatHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = onOpenHistory,
+                onClick = onOpenDrawer,
                 modifier = Modifier.size(44.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.History,
-                    contentDescription = stringResource(R.string.chat_history),
-                    modifier = Modifier.size(21.dp),
+                    imageVector = Icons.Filled.Menu,
+                    contentDescription = stringResource(R.string.nav_open_drawer),
+                    modifier = Modifier.size(22.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
@@ -32,7 +33,8 @@ import com.hoeteam.opendroidchat.viewmodel.ChatViewModelFactory
 @Composable
 fun McpScreen(
     viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(LocalContext.current)),
-    onNavigateToEditServer: (String?) -> Unit
+    onNavigateToEditServer: (String?) -> Unit,
+    onBack: () -> Unit
 ) {
     val mcpServers by viewModel.mcpServers.collectAsState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -49,7 +51,14 @@ fun McpScreen(
                         )
                     )
                 },
-                navigationIcon = {},
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.nav_back)
+                        )
+                    }
+                },
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,

@@ -40,6 +40,7 @@ import com.hoeteam.opendroidchat.data.UpdateManager
 import com.hoeteam.opendroidchat.network.VersionType
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.appcompat.app.AppCompatDelegate
@@ -54,6 +55,7 @@ fun SettingsScreen(
     onThemeToggle: (Boolean) -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToChat: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,6 +108,14 @@ fun SettingsScreen(
                         stringResource(R.string.settings_title),
                         letterSpacing = (-0.2).sp
                     )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.nav_back)
+                        )
+                    }
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 colors = TopAppBarDefaults.largeTopAppBarColors(

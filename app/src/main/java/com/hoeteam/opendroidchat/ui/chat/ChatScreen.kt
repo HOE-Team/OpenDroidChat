@@ -95,7 +95,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ChatScreen(
     viewModel: ChatViewModel,
-    onOpenHistoryDrawer: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onNavigateToModelSettings: () -> Unit,
     keyboardVisible: Boolean
 ) {
@@ -111,7 +111,7 @@ fun ChatScreen(
             viewModel = viewModel,
             model = state.model,
             snackbarHostState = snackbarHostState,
-            onOpenHistoryDrawer = onOpenHistoryDrawer,
+            onOpenDrawer = onOpenDrawer,
             onNavigateToModelSettings = onNavigateToModelSettings,
             keyboardVisible = keyboardVisible
         )
@@ -168,7 +168,7 @@ private fun ChatWorkspace(
     viewModel: ChatViewModel,
     model: LlmModel,
     snackbarHostState: SnackbarHostState,
-    onOpenHistoryDrawer: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onNavigateToModelSettings: () -> Unit,
     keyboardVisible: Boolean
 ) {
@@ -355,7 +355,7 @@ private fun ChatWorkspace(
                 title = headerTitle,
                 subtitle = subtitle,
                 subtitleHighlighted = phase != ChatPhase.Idle,
-                onOpenHistory = onOpenHistoryDrawer,
+                onOpenDrawer = onOpenDrawer,
                 onNewConversation = viewModel::clearChat,
                 newConversationEnabled = !isGenerating,
                 scrolled = scrolledAway

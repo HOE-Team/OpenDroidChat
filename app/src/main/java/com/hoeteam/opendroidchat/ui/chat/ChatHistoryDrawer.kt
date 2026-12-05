@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -36,7 +37,10 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -67,21 +71,27 @@ import com.hoeteam.opendroidchat.data.ConversationSummary
 import java.util.Calendar
 
 /**
- * 历史对话抽屉。
+ * 侧边抽屉：全局导航 + 历史对话。
  *
- * 相比旧版的"一长串列表 + 底部清空"，这里补上了三件真正影响使用的事：
- * 搜索、按时间分组、以及每条记录的唯一入口（更多 → 删除）。
- * 当前会话用底色 + 主色标题标出来，切回历史时不会点错。
+ * 底部导航栏取消后，抽屉成了唯一的导航入口，因此它承担三件事：
+ * - 顶部：模型配置 / MCP 配置两个常驻入口（当前所在页会高亮）；
+ * - 中部：搜索 + 新建对话 + 按天分组的历史列表；
+ * - 底部：设置，做成一颗填充按钮，落在左下角，拇指最容易够到的位置。
  */
 @Composable
 internal fun ChatHistoryDrawer(
     conversations: List<ConversationSummary>,
     activeConversationId: String?,
     isGenerating: Boolean,
+    modelsSelected: Boolean,
+    mcpSelected: Boolean,
     onNewConversation: () -> Unit,
     onOpenConversation: (ConversationSummary) -> Unit,
     onDeleteConversation: (ConversationSummary) -> Unit,
     onClearAllConversations: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenMcp: () -> Unit,
+    onOpenSettings: () -> Unit,
     onClose: () -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -109,24 +119,19 @@ internal fun ChatHistoryDrawer(
                 .fillMaxSize()
                 .padding(horizontal = 14.dp)
         ) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
+            // 最上面只放主操作：新建对话；右侧留一个关闭，抽屉不靠标题也能认出来
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.History,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.history_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    NewConversationButton(
+                        enabled = !isGenerating,
+                        isGenerating = isGenerating,
+                        onClick = onNewConversation
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.history_close),
@@ -136,23 +141,44 @@ internal fun ChatHistoryDrawer(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+
+            // 全局入口：模型 / MCP。
+            // 「聊天」不再单独占一行：抽屉只能从聊天页打开，二级页面又有返回键，
+            // 再放一个"聊天"既多余、也会让人以为它是一个独立的目的地。
+            DrawerNavRow(
+                icon = Icons.Filled.AutoAwesome,
+                label = stringResource(R.string.drawer_models),
+                active = modelsSelected,
+                onClick = onOpenModels
+            )
+            DrawerNavRow(
+                icon = Icons.Filled.Storage,
+                label = stringResource(R.string.drawer_mcp),
+                active = mcpSelected,
+                onClick = onOpenMcp
+            )
+
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = chatHairline())
+            Spacer(Modifier.height(10.dp))
 
             if (conversations.isNotEmpty()) {
                 SearchField(
                     query = query,
                     onQueryChange = { query = it }
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
             }
 
-            NewConversationButton(
-                enabled = !isGenerating,
-                isGenerating = isGenerating,
-                onClick = onNewConversation
+            // 「历史对话」现在只作为列表的小标题，紧贴在列表上方
+            Text(
+                text = stringResource(R.string.history_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
             )
-
-            Spacer(Modifier.height(10.dp))
 
             if (isGenerating) {
                 Text(
@@ -232,7 +258,33 @@ internal fun ChatHistoryDrawer(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            // 设置：贴住抽屉左下角，但只做一颗紧凑胶囊按钮——
+            // 它是常驻入口而不是主操作，没必要占满整行宽度
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.Start
+            ) {
+                Button(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.height(42.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = stringResource(R.string.nav_settings),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 
@@ -305,6 +357,57 @@ internal fun ChatHistoryDrawer(
                 TextButton(onClick = { showClearAllDialog = false }) {
                     Text(stringResource(R.string.history_cancel))
                 }
+            }
+        )
+    }
+}
+
+/** 抽屉里的一个全局入口；[active] 表示当前就在这个页面 */
+@Composable
+private fun DrawerNavRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (active) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                } else {
+                    androidx.compose.ui.graphics.Color.Transparent
+                }
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(19.dp),
+            tint = if (active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
             }
         )
     }

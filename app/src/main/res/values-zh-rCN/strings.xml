@@ -278,4 +278,10 @@
     <string name="chat_preview_close">关闭</string>
     <string name="chat_image_load_failed">图片无法显示</string>
     <string name="chat_attachments_partial">部分文件无法读取，已忽略</string>
+
+    <!-- 侧边抽屉导航 -->
+    <string name="drawer_models">模型配置</string>
+    <string name="drawer_mcp">MCP 配置</string>
+    <string name="nav_open_drawer">打开导航菜单</string>
+    <string name="nav_back">返回</string>
 </resources>
