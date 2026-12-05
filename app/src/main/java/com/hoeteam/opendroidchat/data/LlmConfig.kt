@@ -120,7 +120,10 @@ data class Message(
     val selectedFile: SelectedFile? = null,
     val reasoningText: String? = null, // 思考内容（reasoning/reasoning_content）
     val segments: List<McpSegment> = emptyList(), // 思考块与 MCP 调用按发生顺序堆叠
-    val isError: Boolean = false // 是否是一条请求错误提示；UI/持久化用字段判断，不再依赖文案
+    val isError: Boolean = false, // 是否是一条请求错误提示；UI/持久化用字段判断，不再依赖文案
+    // 是否是用户主动点「停止」中断的回答：UI 会在这条消息下面留一行灰色说明。
+    // 会随会话一起落盘，重新打开历史时仍然能看到"这条是我手动停的"
+    val stoppedByUser: Boolean = false
 )
 
 enum class Sender {

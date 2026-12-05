@@ -6,9 +6,11 @@ The source code is open-sourced under the MIT License.
 package com.hoeteam.opendroidchat.ui.chat
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,8 +79,10 @@ import com.hoeteam.opendroidchat.data.SelectedFile
  * - 发送按钮在生成时变成「停止」，用户随时能中断一条跑偏的回答；
  * - 思考 / MCP 这类低频开关收进右侧的调节按钮，不再常驻占一行高度，
  *   但开启时按钮上会亮一个圆点，状态仍然一眼可见；
- * - 键盘让位交给系统窗口处理（与旧版一致），这里不加 imePadding，
- *   避免系统 resize 和 Compose padding 叠加把输入栏顶到屏幕中间。
+ * - 输入栏有两种形态：键盘收起时是"悬浮卡片 + 免责说明"，
+ *   键盘弹出时收起免责说明、只留 6dp 呼吸位，让输入区成为贴着键盘的一整块；
+ * - ime 让位由聊天页根节点的 imePadding 统一负责，这里只做形态切换，
+ *   不会再叠加第二份键盘内边距。
  */
 @Composable
 internal fun ChatComposer(
@@ -96,15 +100,20 @@ internal fun ChatComposer(
     onToggleOptions: () -> Unit,
     optionsDirty: Boolean,
     focusRequest: Int,
+    onFocusRequestHandled: () -> Unit,
+    keyboardVisible: Boolean,
     modifier: Modifier = Modifier
 ) {
     val canSend = (draft.isNotBlank() || selectedFile != null) && !isBusy
     val focusRequester = remember { FocusRequester() }
 
-    // 点击首屏的起手问题后，把焦点交回输入框，用户可以立刻接着改
+    // 点击首屏的起手问题后，把焦点交回输入框，用户可以立刻接着改。
+    // 消费完立刻通知外层把请求清零：输入栏在"编辑消息"时会被移出组合，
+    // 重新出现时若这个值还大于 0，就会莫名其妙把键盘重新弹出来。
     LaunchedEffect(focusRequest) {
         if (focusRequest > 0) {
             runCatching { focusRequester.requestFocus() }
+            onFocusRequestHandled()
         }
     }
 
@@ -112,6 +121,9 @@ internal fun ChatComposer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = ChatTokens.chromeInset)
+            // 两种形态的高度差交给 animateContentSize 过渡：
+            // 输入栏不在 LazyColumn 里，这里做高度动画不会牵动列表的滚动锚点
+            .animateContentSize(animationSpec = tween(durationMillis = 160))
     ) {
         if (selectedFile != null) {
             AttachmentPreview(
@@ -191,15 +203,20 @@ internal fun ChatComposer(
             }
         }
 
-        Text(
-            text = stringResource(R.string.chat_ai_disclaimer),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 4.dp)
-        )
+        if (keyboardVisible) {
+            // 贴着键盘时只需要一点呼吸位，免责说明让位给对话内容
+            Spacer(Modifier.height(6.dp))
+        } else {
+            Text(
+                text = stringResource(R.string.chat_ai_disclaimer),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 4.dp)
+            )
+        }
     }
 }
 

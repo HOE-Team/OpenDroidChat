@@ -370,27 +370,33 @@ class ChatViewModel(
     fun stopGenerating() {
         val job = generationJob
         generationJob = null
-        job?.cancel()
 
+        // 先定位"这次正在回答的那条消息"，再取消请求。
+        // 取消后 executeChatRequest 的 finally 会立刻把 isStreaming 复位，
+        // 那时再靠 isStreaming 去找就已经找不到人了。
+        val targetId = _messages.value
+            .lastOrNull()
+            ?.takeIf { it.sender == Sender.LLM && !it.isError }
+            ?.id
+
+        job?.cancel()
         _phase.value = ChatPhase.Idle
+
         _messages.update { list ->
-            val settled = list.map { message ->
-                if (message.isStreaming || message.isThinkingStreaming) {
-                    message.copy(isStreaming = false, isThinkingStreaming = false)
+            list.map { message ->
+                if (message.id == targetId) {
+                    // 标记为"用户手动停止"：UI 会在这条回答下面显示一行灰色说明，
+                    // 落盘后重新打开历史也保留这个标记。
+                    // 注意即使一个 token 都没收到也要保留这条消息——
+                    // 它是"我按了停止"这件事的唯一载体，删掉用户就什么反馈都看不到了。
+                    message.copy(
+                        isStreaming = false,
+                        isThinkingStreaming = false,
+                        stoppedByUser = true
+                    )
                 } else {
                     message
                 }
-            }
-            val last = settled.lastOrNull()
-            if (last != null &&
-                last.sender == Sender.LLM &&
-                last.text.isBlank() &&
-                last.reasoningText.isNullOrBlank() &&
-                last.segments.isEmpty()
-            ) {
-                settled.dropLast(1)
-            } else {
-                settled
             }
         }
         persistActiveConversation()
@@ -960,7 +966,10 @@ class ChatViewModel(
             .filter {
                 it.text.isNotBlank() ||
                     !it.reasoningText.isNullOrBlank() ||
-                    it.segments.isNotEmpty()
+                    it.segments.isNotEmpty() ||
+                    // 用户手动停止、但一个 token 都没收到的回答也要落盘：
+                    // 否则重新打开历史时，"我停过这条"的记录会凭空消失
+                    it.stoppedByUser
             }
             .map { it.copy(isStreaming = false, isThinkingStreaming = false) }
         if (snapshot.isEmpty()) return

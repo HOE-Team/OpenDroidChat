@@ -18,11 +18,18 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenDroidChat"
         tools:targetApi="31">
+        <!--
+            adjustResize：应用 targetSdk 36，系统强制 edge-to-edge，窗口既不会为键盘缩小、
+            也不该被整体平移。这里显式声明 adjustResize，让系统只上报 ime inset，
+            由界面自己决定让位方式（聊天页用 imePadding，编辑页用滚动 + imePadding）。
+            不写这一项时系统会退化为 adjustPan，键盘一弹整窗上移，和页面内边距叠加。
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.OpenDroidChat">
+            android:theme="@style/Theme.OpenDroidChat"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

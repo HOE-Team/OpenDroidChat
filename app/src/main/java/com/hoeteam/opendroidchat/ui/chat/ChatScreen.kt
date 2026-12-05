@@ -61,6 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
@@ -94,7 +96,8 @@ import kotlinx.coroutines.withContext
 fun ChatScreen(
     viewModel: ChatViewModel,
     onOpenHistoryDrawer: () -> Unit,
-    onNavigateToModelSettings: () -> Unit
+    onNavigateToModelSettings: () -> Unit,
+    keyboardVisible: Boolean
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val modelState by viewModel.modelState.collectAsState()
@@ -109,7 +112,8 @@ fun ChatScreen(
             model = state.model,
             snackbarHostState = snackbarHostState,
             onOpenHistoryDrawer = onOpenHistoryDrawer,
-            onNavigateToModelSettings = onNavigateToModelSettings
+            onNavigateToModelSettings = onNavigateToModelSettings,
+            keyboardVisible = keyboardVisible
         )
     }
 }
@@ -165,10 +169,13 @@ private fun ChatWorkspace(
     model: LlmModel,
     snackbarHostState: SnackbarHostState,
     onOpenHistoryDrawer: () -> Unit,
-    onNavigateToModelSettings: () -> Unit
+    onNavigateToModelSettings: () -> Unit,
+    keyboardVisible: Boolean
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val messages by viewModel.messages.collectAsState()
     val phase by viewModel.phase.collectAsState()
@@ -190,6 +197,12 @@ private fun ChatWorkspace(
 
     var optionsExpanded by rememberSaveable { mutableStateOf(false) }
     var focusRequest by remember { mutableStateOf(0) }
+
+    // 进入"编辑已发送消息"时收起生成选项面板：
+    // 输入区整块会隐藏，面板如果还开着，退出编辑后会莫名重新弹出来
+    LaunchedEffect(editingMessageId) {
+        if (editingMessageId != null) optionsExpanded = false
+    }
 
     val listState = rememberSaveable(
         activeConversationId,
@@ -311,9 +324,10 @@ private fun ChatWorkspace(
         ChatPhase.Idle -> idleSubtitle
     }
 
-    // 应用在 Android 15+ 上默认进入 edge-to-edge：系统不会为了键盘缩小窗口，
-    // 只会把 IME 高度作为 inset 上报。因此这里必须自己消费 ime inset，
-    // 否则输入栏会被键盘整块盖住（旧版就存在这个问题）。
+    // 键盘让位只在这一个地方发生。
+    // Activity 声明了 adjustResize（系统不再平移整窗），Scaffold 也在根部消费掉了
+    // 底部 inset，所以这里的 imePadding 就是唯一一次让位：输入栏的下沿
+    // 正好落在键盘上沿，不多不少。
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -376,52 +390,73 @@ private fun ChatWorkspace(
                 )
             }
 
+            // 正在编辑一条已发出的消息时，整个输入区（选项面板 + 输入栏）让位。
+            // 否则屏幕上会同时出现两个输入框：消息里的编辑框和底部草稿框，
+            // 用户根本分不清该在哪里改、按哪个发送。
             AnimatedVisibility(
-                visible = optionsExpanded,
+                visible = editingMessageId == null,
                 enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
                 exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = ChatTokens.chromeInset, end = ChatTokens.chromeInset, bottom = 8.dp)
-                ) {
-                    GenerationOptionsPanel(
-                        thinkingSupported = model.supportsThinking,
-                        thinkingEnabled = thinkingEnabled,
-                        onThinkingChange = viewModel::setThinkingEnabled,
-                        effort = reasoningEffort,
-                        effortOptions = effortOptions,
-                        onEffortChange = viewModel::setReasoningEffort,
-                        mcpAvailable = mcpAvailable,
-                        mcpEnabled = mcpEnabled,
-                        onMcpChange = viewModel::setMcpEnabled,
-                        mcpServerCount = enabledMcpCount,
-                        onClose = { optionsExpanded = false }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AnimatedVisibility(
+                        visible = optionsExpanded,
+                        enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = ChatTokens.chromeInset,
+                                    end = ChatTokens.chromeInset,
+                                    bottom = 8.dp
+                                )
+                        ) {
+                            GenerationOptionsPanel(
+                                thinkingSupported = model.supportsThinking,
+                                thinkingEnabled = thinkingEnabled,
+                                onThinkingChange = viewModel::setThinkingEnabled,
+                                effort = reasoningEffort,
+                                effortOptions = effortOptions,
+                                onEffortChange = viewModel::setReasoningEffort,
+                                mcpAvailable = mcpAvailable,
+                                mcpEnabled = mcpEnabled,
+                                onMcpChange = viewModel::setMcpEnabled,
+                                mcpServerCount = enabledMcpCount,
+                                onClose = { optionsExpanded = false }
+                            )
+                        }
+                    }
+
+                    ChatComposer(
+                        draft = draft,
+                        onDraftChange = viewModel::updateInputText,
+                        onSend = {
+                            optionsExpanded = false
+                            // 发出后立刻收起键盘：接下来是等回答/读回答的时间，
+                            // 输入栏贴着键盘反而挡住内容；再想说话点一下输入框即可
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            viewModel.sendMessage()
+                        },
+                        onStop = viewModel::stopGenerating,
+                        isBusy = isGenerating,
+                        selectedFile = selectedFile,
+                        imagePickEnabled = allowImages,
+                        onAddFile = { filePickerLauncher.launch(createFilePickerIntent()) },
+                        onAddImage = launchPhotoPicker,
+                        onRemoveFile = viewModel::clearSelectedFile,
+                        optionsExpanded = optionsExpanded,
+                        onToggleOptions = { optionsExpanded = !optionsExpanded },
+                        optionsDirty = (model.supportsThinking && !thinkingEnabled) ||
+                            (mcpAvailable && !mcpEnabled),
+                        focusRequest = focusRequest,
+                        onFocusRequestHandled = { focusRequest = 0 },
+                        keyboardVisible = keyboardVisible
                     )
                 }
             }
-
-            ChatComposer(
-                draft = draft,
-                onDraftChange = viewModel::updateInputText,
-                onSend = {
-                    optionsExpanded = false
-                    viewModel.sendMessage()
-                },
-                onStop = viewModel::stopGenerating,
-                isBusy = isGenerating,
-                selectedFile = selectedFile,
-                imagePickEnabled = allowImages,
-                onAddFile = { filePickerLauncher.launch(createFilePickerIntent()) },
-                onAddImage = launchPhotoPicker,
-                onRemoveFile = viewModel::clearSelectedFile,
-                optionsExpanded = optionsExpanded,
-                onToggleOptions = { optionsExpanded = !optionsExpanded },
-                optionsDirty = (model.supportsThinking && !thinkingEnabled) ||
-                    (mcpAvailable && !mcpEnabled),
-                focusRequest = focusRequest
-            )
         }
     }
 }

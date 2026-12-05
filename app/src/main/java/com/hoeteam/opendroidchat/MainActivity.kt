@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -314,6 +315,12 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
     val isGenerating = chatPhase != ChatPhase.Idle
     val scope = rememberCoroutineScope()
 
+    // 键盘可见性只在导航根节点计算一次：
+    // 底部导航栏的显隐、聊天页输入栏的"紧凑态"都读同一个值，
+    // 避免两处各自读 WindowInsets 时出现短暂不同步（那会让输入栏抖一下）。
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
     val screens = listOf(
         Destinations.CHAT_SCREEN to stringResource(R.string.nav_chat),
         Destinations.MODEL_SETTINGS to stringResource(R.string.nav_models),
@@ -416,7 +423,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     // 从聊天页顶栏展开历史对话抽屉
                     onOpenHistoryDrawer = { scope.launch { drawerState.open() } },
                     // 空配置时跳转到模型列表
-                    onNavigateToModelSettings = { navigateToRootScreen(Destinations.MODEL_SETTINGS) }
+                    onNavigateToModelSettings = { navigateToRootScreen(Destinations.MODEL_SETTINGS) },
+                    keyboardVisible = imeVisible
                 )
             }
 
@@ -561,15 +569,21 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 Content()
             }
         } else {
-            // 竖屏布局：底部 NavigationBar，上方内容。
-            // 键盘弹出时收起导航栏：输入时应该只剩对话和输入框，
-            // 同时把底部空间让给 imePadding，输入栏才会正好贴在键盘上沿。
-            val density = LocalDensity.current
-            val imeVisible = WindowInsets.ime.getBottom(density) > 0
+            // 竖屏布局：底部 NavigationBar，上方内容。键盘弹出时收起导航栏，
+            // 把完整的底部空间让给聊天页的 imePadding。
             Scaffold(
                 bottomBar = { if (!imeVisible) NavigationComponent() }
             ) { innerPadding ->
-                Content(modifier = Modifier.padding(innerPadding))
+                // padding 只负责"把内容挪开"，并不等于 insets 已被消费。
+                // 这里显式消费底部 inset，聊天页的 imePadding 才能算出正确的高度差，
+                // 否则导航栏高度会被重复计算一次 —— 表现为输入栏与键盘之间多出一条固定缝隙。
+                Content(
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .consumeWindowInsets(
+                            WindowInsets(bottom = innerPadding.calculateBottomPadding())
+                        )
+                )
             }
         }
     }

@@ -56,7 +56,12 @@ fun McpServerEditScreen(
     val isSaveEnabled = name.isNotBlank() && url.isNotBlank()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // 键盘弹出时整屏上移一份 ime 内边距：
+        // 底部保存按钮跟着抬起，滚动容器也按键盘上沿重新计算可视高度，
+        // 否则 adjustResize 之后下面的输入框会被键盘盖住
+        modifier = Modifier
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .imePadding(),
         topBar = {
             TopAppBar(
                 title = {

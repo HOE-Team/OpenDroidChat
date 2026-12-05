@@ -309,4 +309,5 @@
     <string name="history_close">關閉</string>
     <string name="history_search_hint">搜尋對話</string>
     <string name="history_search_empty">沒有符合的對話</string>
+    <string name="message_stopped_notice">您已讓此則訊息停止回答</string>
 </resources>

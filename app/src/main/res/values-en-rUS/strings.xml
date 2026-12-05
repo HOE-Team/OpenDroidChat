@@ -309,4 +309,5 @@
     <string name="history_close">Close</string>
     <string name="history_search_hint">Search chats</string>
     <string name="history_search_empty">No matching chats</string>
+    <string name="message_stopped_notice">You stopped this response</string>
 </resources>

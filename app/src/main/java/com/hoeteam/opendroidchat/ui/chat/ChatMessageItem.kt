@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -117,6 +120,12 @@ internal fun ChatMessageItem(
             }
         }
 
+        // 用户手动停止的回答：在正文下面留一行灰色说明，
+        // 让"这条为什么没写完"在滚动历史时也能一眼看出来
+        if (!isUser && message.stoppedByUser) {
+            StoppedNotice(modifier = Modifier.padding(top = 8.dp))
+        }
+
         if (showActions) {
             Spacer(Modifier.height(2.dp))
             MessageActions(
@@ -130,6 +139,32 @@ internal fun ChatMessageItem(
                     .padding(top = 2.dp)
             )
         }
+    }
+}
+
+/**
+ * 「您已让此条消息停止回答」。
+ *
+ * 用灰阶 + 小号字：它是一条状态记录，不该抢回答本身的注意力。
+ */
+@Composable
+private fun StoppedNotice(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            modifier = Modifier.size(13.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.message_stopped_notice),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        )
     }
 }
 
@@ -222,13 +257,21 @@ private fun UserMessageBlock(
             modifier = Modifier.widthIn(max = ChatTokens.userBubbleMaxWidth)
         ) {
             if (isEditing) {
+                // 进入编辑态后直接把焦点交给编辑框：底部的输入栏已经隐藏，
+                // 用户不需要再点一下才能开始打字（否则键盘会先收起来，很打断）
+                val editFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    runCatching { editFocusRequester.requestFocus() }
+                }
+
                 Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)) {
                     BasicTextField(
                         value = editingText,
                         onValueChange = onEditTextChange,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 40.dp),
+                            .heightIn(min = 40.dp)
+                            .focusRequester(editFocusRequester),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             lineHeight = 24.sp

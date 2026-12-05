@@ -6,9 +6,6 @@ The source code is open-sourced under the MIT License.
 package com.hoeteam.opendroidchat.ui.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.FlingBehavior
-import androidx.compose.foundation.gestures.ScrollScope
-import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,9 +37,10 @@ import java.util.Date
 /**
  * 消息列表。
  *
- * 滚动策略延续了此前验证过的做法：反向列表 + 只在请求开始时定位一次。
- * 反向列表（index 0 在底部）让"最新一条"天然贴底，流式增长时视口不会追着跳；
- * 同时给惯性甩动加了速度上限——一次性划到底在长对话里非常容易误触。
+ * 滚动策略：反向列表 + 只在请求开始时定位一次。
+ * 反向列表（index 0 在底部）让"最新一条"天然贴底，流式增长时视口不会追着跳。
+ * 惯性甩动使用系统默认行为，不做速度限制：之前的 2500px/s 上限会让一次快速
+ * 滑动只走半屏，长对话里需要反复甩动，手感很费力。
  *
  * 新增的是「按天分隔」与「按发送者聚拢」：消息之间不再一律 12dp，
  * 同一个人连续说话时收紧，换人时放松，长对话的段落感因此清楚很多。
@@ -70,25 +68,10 @@ internal fun ChatMessageList(
         it.sender == com.hoeteam.opendroidchat.data.Sender.LLM
     }
 
-    val baseFlingBehavior = ScrollableDefaults.flingBehavior()
-    val cappedFling = remember(baseFlingBehavior) {
-        object : FlingBehavior {
-            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-                val capped = initialVelocity.coerceIn(
-                    -MAX_CHAT_FLING_VELOCITY,
-                    MAX_CHAT_FLING_VELOCITY
-                )
-                val scope = this
-                return with(baseFlingBehavior) { scope.performFling(capped) }
-            }
-        }
-    }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = listState,
         reverseLayout = true,
-        flingBehavior = cappedFling,
         contentPadding = PaddingValues(
             start = ChatTokens.contentInset,
             end = ChatTokens.contentInset,
@@ -211,6 +194,3 @@ private fun isSameDay(first: Long, second: Long): Boolean {
     return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
         a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
 }
-
-/** 聊天列表惯性甩动的最大初速度（px/s），避免一次快速滑动直接冲到尽头 */
-private const val MAX_CHAT_FLING_VELOCITY = 2500f
