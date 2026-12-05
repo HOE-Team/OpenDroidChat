@@ -117,7 +117,10 @@ data class Message(
     val timestamp: Long = System.currentTimeMillis(),
     val isStreaming: Boolean = false,
     val isThinkingStreaming: Boolean = false, // 思考内容是否仍在流式传输
+    // 旧字段：单附件。只为读取历史 JSON 保留，新消息不再写入
     val selectedFile: SelectedFile? = null,
+    // 新字段：一条消息可携带多个附件；null 表示没有（同时也是旧数据的形态）
+    val selectedFiles: List<SelectedFile>? = null,
     val reasoningText: String? = null, // 思考内容（reasoning/reasoning_content）
     val segments: List<McpSegment> = emptyList(), // 思考块与 MCP 调用按发生顺序堆叠
     val isError: Boolean = false, // 是否是一条请求错误提示；UI/持久化用字段判断，不再依赖文案
@@ -125,6 +128,15 @@ data class Message(
     // 会随会话一起落盘，重新打开历史时仍然能看到"这条是我手动停的"
     val stoppedByUser: Boolean = false
 )
+
+/**
+ * 消息实际携带的附件。
+ *
+ * 新数据读 [Message.selectedFiles]，旧数据回落到 [Message.selectedFile]，
+ * 这样打开历史会话时老消息里的单个附件不会凭空消失。
+ */
+val Message.attachments: List<SelectedFile>
+    get() = selectedFiles?.takeIf { it.isNotEmpty() } ?: listOfNotNull(selectedFile)
 
 enum class Sender {
     USER,

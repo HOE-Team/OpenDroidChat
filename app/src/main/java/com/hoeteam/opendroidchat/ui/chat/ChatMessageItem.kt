@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.McpSegment
 import com.hoeteam.opendroidchat.data.Message
+import com.hoeteam.opendroidchat.data.attachments
 import com.hoeteam.opendroidchat.data.Sender
 import com.hoeteam.opendroidchat.ui.components.MarkdownText
 import kotlinx.coroutines.delay
@@ -81,6 +83,7 @@ internal fun ChatMessageItem(
     onEdit: () -> Unit,
     onRegenerate: () -> Unit,
     onCopy: () -> Unit,
+    onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit,
     actionsRevealed: Boolean,
     onToggleActions: () -> Unit,
     isGenerating: Boolean,
@@ -113,7 +116,8 @@ internal fun ChatMessageItem(
                     editingText = editingText,
                     onEditTextChange = onEditTextChange,
                     onSaveEdit = onSaveEdit,
-                    onCancelEdit = onCancelEdit
+                    onCancelEdit = onCancelEdit,
+                    onPreviewAttachment = onPreviewAttachment
                 )
 
                 else -> AssistantMessageBlock(message)
@@ -241,7 +245,8 @@ private fun UserMessageBlock(
     editingText: String,
     onEditTextChange: (String) -> Unit,
     onSaveEdit: () -> Unit,
-    onCancelEdit: () -> Unit
+    onCancelEdit: () -> Unit,
+    onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -320,14 +325,28 @@ private fun UserMessageBlock(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
-                    message.selectedFile?.let { file ->
+                    val files = message.attachments
+                    if (files.isNotEmpty()) {
                         if (message.text.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
                         }
-                        MessageAttachmentChip(
-                            file = file,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        // 多个附件用 FlowRow 自动换行：窄屏也不会把气泡撑出屏幕
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            files.forEach { file ->
+                                MessageAttachmentChip(
+                                    file = file,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = if (file.isImage) {
+                                        { onPreviewAttachment(file) }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

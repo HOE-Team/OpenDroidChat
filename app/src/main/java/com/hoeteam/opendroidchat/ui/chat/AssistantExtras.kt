@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -330,17 +331,33 @@ internal fun StreamingTail(modifier: Modifier = Modifier) {
     )
 }
 
-/** 用户消息里附件的展示：跟着气泡的前景色走，保证深浅色都清楚 */
+/**
+ * 用户消息里附件的展示：跟着气泡的前景色走，保证深浅色都清楚。
+ *
+ * [onClick] 不为空时整块可点（图片用它打开预览），并在右侧补一个展开图标作为提示。
+ */
 @Composable
 internal fun MessageAttachmentChip(
     file: SelectedFile,
     contentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(contentColor.copy(alpha = 0.10f))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -362,5 +379,14 @@ internal fun MessageAttachmentChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Filled.OpenInFull,
+                contentDescription = null,
+                modifier = Modifier.size(11.dp),
+                tint = contentColor.copy(alpha = 0.6f)
+            )
+        }
     }
 }

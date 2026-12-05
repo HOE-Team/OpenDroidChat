@@ -186,9 +186,9 @@ class ChatViewModel(
     private val _scrollToLatest = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val scrollToLatest: SharedFlow<Unit> = _scrollToLatest.asSharedFlow()
 
-    // 文件选择状态
-    private val _selectedFile = MutableStateFlow<SelectedFile?>(null)
-    val selectedFile: StateFlow<SelectedFile?> = _selectedFile.asStateFlow()
+    // 附件选择状态：一次可以带多个文件/图片
+    private val _attachments = MutableStateFlow<List<SelectedFile>>(emptyList())
+    val attachments: StateFlow<List<SelectedFile>> = _attachments.asStateFlow()
 
     // 消息编辑状态
     private val _editingMessageId = MutableStateFlow<Long?>(null)
@@ -228,17 +228,38 @@ class ChatViewModel(
         _inputText.value = newText
     }
 
-    fun setSelectedFile(file: SelectedFile?) {
-        val old = _selectedFile.value
-        if (old?.localPath != file?.localPath) {
-            deleteAttachment(old?.localPath)
+    /**
+     * 追加附件。
+     *
+     * 按 localPath 去重：用户连续选两次同一个文件时不会出现两个一模一样的 Chip。
+     */
+    fun addAttachments(files: List<SelectedFile>) {
+        if (files.isEmpty()) return
+        _attachments.update { current ->
+            val existing = current.mapNotNull { it.localPath }.toHashSet()
+            current + files.filter { it.localPath == null || it.localPath !in existing }
         }
-        _selectedFile.value = file
     }
 
-    fun clearSelectedFile() {
-        deleteAttachment(_selectedFile.value?.localPath)
-        _selectedFile.value = null
+    /** 移除单个附件，同时删掉它落盘的那份拷贝 */
+    fun removeAttachment(file: SelectedFile) {
+        _attachments.update { current ->
+            current.filterNot { it.localPath == file.localPath && it.uri == file.uri }
+        }
+        deleteAttachment(file.localPath)
+    }
+
+    /**
+     * 丢弃草稿附件。
+     *
+     * [deleteFiles] 为 true 表示这些附件从未被任何消息引用，可以连本地文件一起删；
+     * 发送成功后调用时必须传 false —— 文件已经属于那条消息了。
+     */
+    private fun discardDraftAttachments(deleteFiles: Boolean) {
+        if (deleteFiles) {
+            _attachments.value.forEach { deleteAttachment(it.localPath) }
+        }
+        _attachments.value = emptyList()
     }
 
     // ------------------- 消息编辑 / 重新生成 -------------------
@@ -331,15 +352,15 @@ class ChatViewModel(
         if (isBusy) return
         val model = activeModel
         val text = _inputText.value.trim()
-        val file = _selectedFile.value
+        val files = _attachments.value
 
         if (model == null || model.apiKey.isBlank() || model.modelName.isBlank()) {
             postError("请先配置有效的 LLM API 实例！", canRetry = false)
             return
         }
-        if (text.isBlank() && file == null) return
-        if (file?.isImage == true && !model.supportsImageInput) {
-            postError("当前模型不支持图片上传，请更换模型或关闭图片附件。", canRetry = false)
+        if (text.isBlank() && files.isEmpty()) return
+        if (files.any { it.isImage } && !model.supportsImageInput) {
+            postError("当前模型不支持图片上传，请更换模型或移除图片附件。", canRetry = false)
             return
         }
 
@@ -348,11 +369,12 @@ class ChatViewModel(
             id = nextMessageId(),
             text = text,
             sender = Sender.USER,
-            selectedFile = file
+            selectedFiles = files.ifEmpty { null }
         )
         _messages.update { it + userMessage }
         _inputText.value = ""
-        _selectedFile.value = null
+        // 附件已经属于这条消息，本地文件不能删
+        discardDraftAttachments(deleteFiles = false)
         // 立即落盘：即使随后请求失败或进程被杀，用户的输入也不会丢
         persistActiveConversation()
 
@@ -455,24 +477,23 @@ class ChatViewModel(
         _messages.value
             .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
             .mapNotNull { msg ->
-                val file = msg.selectedFile
+                val files = msg.attachments
+                val images = files.filter { it.isImage }
+                val textFiles = files.filterNot { it.isImage }
+
                 val textContent = when {
-                    file?.isImage == true -> msg.text
-                    file != null -> buildUserMessageText(
-                        msg.text,
-                        file,
-                        readAttachmentText(file)
-                    )
                     msg.sender == Sender.LLM -> buildAssistantContent(msg)
-                    else -> msg.text
+                    textFiles.isEmpty() -> msg.text
+                    else -> buildUserMessageText(msg.text, textFiles)
                 }
                 if (textContent.isBlank() && msg.sender == Sender.LLM) {
                     // 仅包含工具调用的空 assistant 消息不回传，避免部分 API 拒绝空内容
                     return@mapNotNull null
                 }
 
-                val content = if (msg.sender == Sender.USER && file?.isImage == true) {
-                    buildImageContent(msg.text, file, readAttachmentBase64(file))
+                // 图片走多模态 content 数组，文本附件拼进正文
+                val content = if (msg.sender == Sender.USER && images.isNotEmpty()) {
+                    buildMultimodalContent(textContent, images)
                 } else {
                     JsonPrimitive(textContent)
                 }
@@ -510,11 +531,10 @@ class ChatViewModel(
         return file.content
     }
 
-    /** 构建 OpenAI 兼容的多模态用户消息：文字 + base64 图片。 */
-    private fun buildImageContent(
+    /** 构建 OpenAI 兼容的多模态用户消息：文字 + 一张或多张 base64 图片。 */
+    private fun buildMultimodalContent(
         text: String,
-        file: SelectedFile,
-        base64: String
+        images: List<SelectedFile>
     ): JsonElement {
         return buildJsonArray {
             if (text.isNotBlank()) {
@@ -525,20 +545,23 @@ class ChatViewModel(
                     }
                 )
             }
-            add(
-                buildJsonObject {
-                    put("type", "image_url")
-                    put(
-                        "image_url",
-                        buildJsonObject {
-                            put(
-                                "url",
-                                "data:${file.mimeType ?: "image/jpeg"};base64,$base64"
-                            )
-                        }
-                    )
-                }
-            )
+            images.forEach { file ->
+                val base64 = readAttachmentBase64(file)
+                add(
+                    buildJsonObject {
+                        put("type", "image_url")
+                        put(
+                            "image_url",
+                            buildJsonObject {
+                                put(
+                                    "url",
+                                    "data:${file.mimeType ?: "image/jpeg"};base64,$base64"
+                                )
+                            }
+                        )
+                    }
+                )
+            }
         }
     }
 
@@ -820,16 +843,15 @@ class ChatViewModel(
         }
     }
 
+    /** 把若干文本附件按顺序拼到用户正文后面（图片不走这里） */
     private fun buildUserMessageText(
         text: String,
-        file: SelectedFile,
-        fileContent: String
+        files: List<SelectedFile>
     ): String {
-        return if (text.isBlank()) {
-            "以下文件内容：\n文件名：${file.fileName}\n```\n$fileContent\n```"
-        } else {
-            "$text\n\n以下文件内容：\n文件名：${file.fileName}\n```\n$fileContent\n```"
+        val blocks = files.joinToString("\n\n") { file ->
+            "以下文件内容：\n文件名：${file.fileName}\n```\n${readAttachmentText(file)}\n```"
         }
+        return if (text.isBlank()) blocks else "$text\n\n$blocks"
     }
 
     /** 追加一条消息：复制原列表后 add，避免 update{} 的整表映射 */
@@ -1024,8 +1046,7 @@ class ChatViewModel(
         _conversationTitle.value = conversation.title.ifBlank { null }
         lastMessageId = maxOf(lastMessageId, restoredMessages.maxOfOrNull { it.id } ?: 0L)
         _inputText.value = ""
-        deleteAttachment(_selectedFile.value?.localPath)
-        _selectedFile.value = null
+        discardDraftAttachments(deleteFiles = true)
         cancelEditing()
     }
 
@@ -1038,8 +1059,7 @@ class ChatViewModel(
         _messages.value = emptyList()
         cancelEditing()
         _inputText.value = ""
-        deleteAttachment(_selectedFile.value?.localPath)
-        _selectedFile.value = null
+        discardDraftAttachments(deleteFiles = true)
         viewModelScope.launch {
             persistenceMutex.withLock { settingsRepository.setActiveConversationId(null) }
         }
@@ -1053,7 +1073,7 @@ class ChatViewModel(
         val firstLine = firstUser.text.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() }
-            ?: firstUser.selectedFile?.fileName
+            ?: firstUser.attachments.firstOrNull()?.fileName
             ?: ""
         val compact = firstLine.replace(WHITESPACE_REGEX, " ").trim()
         return if (compact.length > TITLE_MAX_LENGTH) {

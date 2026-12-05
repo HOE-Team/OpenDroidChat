@@ -58,6 +58,7 @@ internal fun ChatMessageList(
     onEdit: (Long) -> Unit,
     onRegenerate: (Long) -> Unit,
     onCopy: (Message) -> Unit,
+    onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // 点击消息体展开操作栏；同一时间只展开一条
@@ -118,6 +119,7 @@ internal fun ChatMessageList(
                         onEdit = { onEdit(message.id) },
                         onRegenerate = { onRegenerate(message.id) },
                         onCopy = { onCopy(message) },
+                        onPreviewAttachment = onPreviewAttachment,
                         actionsRevealed = revealedId == message.id,
                         onToggleActions = {
                             revealedId = if (revealedId == message.id) 0L else message.id

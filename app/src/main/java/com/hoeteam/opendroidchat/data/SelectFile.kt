@@ -58,6 +58,9 @@ fun createFilePickerIntent(): android.content.Intent {
     return intent
 }
 
+/** 多选文件时使用的 MIME 列表（与单选入口保持一致） */
+fun supportedTextMimeTypes(): Array<String> = SUPPORTED_TEXT_MIME_TYPES
+
 /**
  * 判断文件名是否是代码文件
  */

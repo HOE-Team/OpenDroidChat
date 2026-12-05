@@ -311,4 +311,10 @@
     <string name="history_search_hint">搜索对话</string>
     <string name="history_search_empty">没有匹配的对话</string>
     <string name="message_stopped_notice">您已让此条消息停止回答</string>
+
+    <!-- 多附件与图片预览 -->
+    <string name="chat_preview_image">预览图片</string>
+    <string name="chat_preview_close">关闭</string>
+    <string name="chat_image_load_failed">图片无法显示</string>
+    <string name="chat_attachments_partial">部分文件无法读取，已忽略</string>
 </resources>

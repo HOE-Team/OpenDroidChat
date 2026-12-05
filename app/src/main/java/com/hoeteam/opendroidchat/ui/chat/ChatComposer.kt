@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
@@ -91,11 +95,12 @@ internal fun ChatComposer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     isBusy: Boolean,
-    selectedFile: SelectedFile?,
+    attachments: List<SelectedFile>,
     imagePickEnabled: Boolean,
     onAddFile: () -> Unit,
     onAddImage: () -> Unit,
-    onRemoveFile: () -> Unit,
+    onRemoveAttachment: (SelectedFile) -> Unit,
+    onPreviewAttachment: (SelectedFile) -> Unit,
     optionsExpanded: Boolean,
     onToggleOptions: () -> Unit,
     optionsDirty: Boolean,
@@ -104,7 +109,7 @@ internal fun ChatComposer(
     keyboardVisible: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val canSend = (draft.isNotBlank() || selectedFile != null) && !isBusy
+    val canSend = (draft.isNotBlank() || attachments.isNotEmpty()) && !isBusy
     val focusRequester = remember { FocusRequester() }
 
     // 点击首屏的起手问题后，把焦点交回输入框，用户可以立刻接着改。
@@ -125,12 +130,29 @@ internal fun ChatComposer(
             // 输入栏不在 LazyColumn 里，这里做高度动画不会牵动列表的滚动锚点
             .animateContentSize(animationSpec = tween(durationMillis = 160))
     ) {
-        if (selectedFile != null) {
-            AttachmentPreview(
-                file = selectedFile,
-                onRemove = onRemoveFile,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+        if (attachments.isNotEmpty()) {
+            // 多附件横向滚动：选得多时不会把输入栏顶得很高
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = 4.dp)
+            ) {
+                items(
+                    count = attachments.size,
+                    key = { index ->
+                        attachments[index].localPath ?: "${attachments[index].uri}#$index"
+                    }
+                ) { index ->
+                    val file = attachments[index]
+                    ComposerAttachmentChip(
+                        file = file,
+                        onRemove = { onRemoveAttachment(file) },
+                        onPreview = { onPreviewAttachment(file) }
+                    )
+                }
+            }
         }
 
         Surface(
@@ -375,67 +397,71 @@ private fun SendStopButton(
     }
 }
 
+/**
+ * 草稿附件 Chip。
+ *
+ * 图片 Chip 可以点击直接预览（右侧有一个小小的展开图标作为提示），
+ * 任何 Chip 都能用右侧的 × 移除。
+ */
 @Composable
-private fun AttachmentPreview(
+private fun ComposerAttachmentChip(
     file: SelectedFile,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    onPreview: () -> Unit
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, chatHairline())
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            modifier = Modifier
+                .height(36.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = file.isImage,
+                    onClick = onPreview
+                )
+                .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(9.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+            Icon(
+                imageVector = when {
+                    file.isImage -> Icons.Filled.Image
+                    file.isCodeFile -> Icons.Filled.Code
+                    else -> Icons.Filled.Description
+                },
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = file.fileName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp)
+            )
+            if (file.isImage) {
+                Spacer(Modifier.width(4.dp))
                 Icon(
-                    imageVector = when {
-                        file.isImage -> Icons.Filled.Image
-                        file.isCodeFile -> Icons.Filled.Code
-                        else -> Icons.Filled.Description
-                    },
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = file.fileName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(
-                        if (file.isImage) R.string.chat_attach_image else R.string.chat_attach_file
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    imageVector = Icons.Filled.OpenInFull,
+                    contentDescription = stringResource(R.string.chat_preview_image),
+                    modifier = Modifier.size(12.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )
             }
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = stringResource(R.string.chat_remove_file),
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

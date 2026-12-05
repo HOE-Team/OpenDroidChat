@@ -71,8 +71,8 @@ import com.hoeteam.opendroidchat.data.LlmModel
 import com.hoeteam.opendroidchat.data.McpSegment
 import com.hoeteam.opendroidchat.data.Message
 import com.hoeteam.opendroidchat.data.SelectedFile
-import com.hoeteam.opendroidchat.data.createFilePickerIntent
 import com.hoeteam.opendroidchat.data.selectFileFromUri
+import com.hoeteam.opendroidchat.data.supportedTextMimeTypes
 import com.hoeteam.opendroidchat.data.supportsImageInput
 import com.hoeteam.opendroidchat.data.supportsThinking
 import com.hoeteam.opendroidchat.ui.components.EmptyConfigScreen
@@ -182,7 +182,7 @@ private fun ChatWorkspace(
     val conversationTitle by viewModel.conversationTitle.collectAsState()
     val activeConversationId by viewModel.activeConversationId.collectAsState()
     val draft by viewModel.inputText.collectAsState()
-    val selectedFile by viewModel.selectedFile.collectAsState()
+    val attachments by viewModel.attachments.collectAsState()
     val thinkingEnabled by viewModel.thinkingEnabled.collectAsState()
     val reasoningEffort by viewModel.reasoningEffort.collectAsState()
     val effortOptions by viewModel.reasoningEffortOptions.collectAsState()
@@ -197,6 +197,8 @@ private fun ChatWorkspace(
 
     var optionsExpanded by rememberSaveable { mutableStateOf(false) }
     var focusRequest by remember { mutableStateOf(0) }
+    // 正在全屏预览的图片；null 表示没有打开预览
+    var previewFile by remember { mutableStateOf<SelectedFile?>(null) }
 
     // 进入"编辑已发送消息"时收起生成选项面板：
     // 输入区整块会隐藏，面板如果还开着，退出编辑后会莫名重新弹出来
@@ -225,32 +227,46 @@ private fun ChatWorkspace(
 
     val allowImages = model.supportsImageInput
 
-    fun handlePickedFile(uri: android.net.Uri?, allowImage: Boolean) {
-        if (uri == null) return
+    /**
+     * 一次选中的多个 Uri 统一转换：能读的追加成附件，读不了的单独提示，
+     * 部分失败时不影响已经成功的那些。
+     */
+    fun handlePickedFiles(uris: List<android.net.Uri>?, allowImages: Boolean) {
+        if (uris.isNullOrEmpty()) return
         scope.launch {
-            val file: SelectedFile? = withContext(Dispatchers.IO) {
-                selectFileFromUri(context, uri, allowImages = allowImage)
+            val files = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    runCatching { selectFileFromUri(context, uri, allowImages = allowImages) }
+                        .getOrNull()
+                }
             }
-            if (file != null) {
-                viewModel.setSelectedFile(file)
-            } else {
-                snackbarHostState.showSnackbar(context.getString(R.string.chat_file_read_error))
+            when {
+                files.isEmpty() -> snackbarHostState.showSnackbar(
+                    context.getString(R.string.chat_file_read_error)
+                )
+
+                files.size < uris.size -> {
+                    viewModel.addAttachments(files)
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.chat_attachments_partial)
+                    )
+                }
+
+                else -> viewModel.addAttachments(files)
             }
         }
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            handlePickedFile(result.data?.data, allowImage = false)
-        }
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        handlePickedFiles(uris, allowImages = false)
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        handlePickedFile(uri, allowImage = true)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_IMAGE_ATTACHMENTS)
+    ) { uris ->
+        handlePickedFiles(uris, allowImages = true)
     }
 
     val photoPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -369,6 +385,7 @@ private fun ChatWorkspace(
                         onEdit = viewModel::startEditing,
                         onRegenerate = viewModel::regenerateMessage,
                         onCopy = { message -> copyMessage(context, message) },
+                        onPreviewAttachment = { previewFile = it },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -442,11 +459,12 @@ private fun ChatWorkspace(
                         },
                         onStop = viewModel::stopGenerating,
                         isBusy = isGenerating,
-                        selectedFile = selectedFile,
+                        attachments = attachments,
                         imagePickEnabled = allowImages,
-                        onAddFile = { filePickerLauncher.launch(createFilePickerIntent()) },
+                        onAddFile = { filePickerLauncher.launch(supportedTextMimeTypes()) },
                         onAddImage = launchPhotoPicker,
-                        onRemoveFile = viewModel::clearSelectedFile,
+                        onRemoveAttachment = viewModel::removeAttachment,
+                        onPreviewAttachment = { previewFile = it },
                         optionsExpanded = optionsExpanded,
                         onToggleOptions = { optionsExpanded = !optionsExpanded },
                         optionsDirty = (model.supportsThinking && !thinkingEnabled) ||
@@ -459,7 +477,18 @@ private fun ChatWorkspace(
             }
         }
     }
+
+    // 图片预览挂在页面最外层：打开时覆盖整屏，退出后回到原来的滚动位置
+    previewFile?.let { file ->
+        ImageViewerDialog(
+            file = file,
+            onDismiss = { previewFile = null }
+        )
+    }
 }
+
+/** 一次最多选择的图片数量（与系统照片选择器的上限保持一致） */
+private const val MAX_IMAGE_ATTACHMENTS = 9
 
 /** 页面底色：顶部一层极淡的主色，向下过渡到 surface，让内容区不显得空 */
 @Composable

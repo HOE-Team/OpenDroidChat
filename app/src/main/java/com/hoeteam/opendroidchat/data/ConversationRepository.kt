@@ -155,41 +155,48 @@ class ConversationRepository(context: Context) {
         var changed = false
         val attachments = File(directory.parentFile ?: directory, "attachments").apply { mkdirs() }
 
+        // 单条附件的外置逻辑；不需要迁移时返回 null
+        fun externalize(selected: SelectedFile): SelectedFile? {
+            if (!selected.localPath.isNullOrBlank() || selected.content.isEmpty()) return null
+
+            val bytes = if (selected.isImage) {
+                runCatching { Base64.decode(selected.content, Base64.NO_WRAP) }.getOrNull()
+            } else {
+                selected.content.toByteArray(Charsets.UTF_8)
+            } ?: return null
+
+            return runCatching {
+                val extension = selected.fileName.substringAfterLast('.', "")
+                    .takeIf { it.isNotBlank() }
+                    ?.let { ".$it" }
+                    .orEmpty()
+                val target = File(attachments, UUID.randomUUID().toString() + extension)
+                target.writeBytes(bytes)
+                selected.copy(content = "", localPath = target.absolutePath)
+            }.getOrNull()
+        }
+
         val messages = conversation.messages.map { message ->
-            val selected = message.selectedFile
-            if (selected == null ||
-                !selected.localPath.isNullOrBlank() ||
-                selected.content.isEmpty()
-            ) {
+            val files = message.attachments
+            if (files.isEmpty()) return@map message
+
+            var changedHere = false
+            val migrated = files.map { file ->
+                val externalized = externalize(file)
+                if (externalized == null) {
+                    file
+                } else {
+                    changedHere = true
+                    changed = true
+                    externalized
+                }
+            }
+
+            if (!changedHere) {
                 message
             } else {
-                val bytes = if (selected.isImage) {
-                    runCatching {
-                        Base64.decode(selected.content, Base64.NO_WRAP)
-                    }.getOrNull()
-                } else {
-                    selected.content.toByteArray(Charsets.UTF_8)
-                }
-
-                if (bytes == null) {
-                    message
-                } else {
-                    runCatching {
-                        val extension = selected.fileName.substringAfterLast('.', "")
-                            .takeIf { it.isNotBlank() }
-                            ?.let { ".$it" }
-                            .orEmpty()
-                        val target = File(attachments, UUID.randomUUID().toString() + extension)
-                        target.writeBytes(bytes)
-                        changed = true
-                        message.copy(
-                            selectedFile = selected.copy(
-                                content = "",
-                                localPath = target.absolutePath
-                            )
-                        )
-                    }.getOrDefault(message)
-                }
+                // 统一收敛到新字段，旧字段置空，避免同一条消息存在两份附件
+                message.copy(selectedFile = null, selectedFiles = migrated)
             }
         }
 

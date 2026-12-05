@@ -310,4 +310,10 @@
     <string name="history_search_hint">搜尋對話</string>
     <string name="history_search_empty">沒有符合的對話</string>
     <string name="message_stopped_notice">您已讓此則訊息停止回答</string>
+
+    <!-- 多附件与图片预览 -->
+    <string name="chat_preview_image">預覽圖片</string>
+    <string name="chat_preview_close">關閉</string>
+    <string name="chat_image_load_failed">圖片無法顯示</string>
+    <string name="chat_attachments_partial">部分檔案無法讀取，已略過</string>
 </resources>

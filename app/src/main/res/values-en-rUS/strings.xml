@@ -310,4 +310,10 @@
     <string name="history_search_hint">Search chats</string>
     <string name="history_search_empty">No matching chats</string>
     <string name="message_stopped_notice">You stopped this response</string>
+
+    <!-- 多附件与图片预览 -->
+    <string name="chat_preview_image">Preview image</string>
+    <string name="chat_preview_close">Close</string>
+    <string name="chat_image_load_failed">This image can\'t be displayed</string>
+    <string name="chat_attachments_partial">Some files couldn\'t be read and were skipped</string>
 </resources>
