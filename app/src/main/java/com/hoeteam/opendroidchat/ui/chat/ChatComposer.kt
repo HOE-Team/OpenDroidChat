@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
@@ -99,6 +100,7 @@ internal fun ChatComposer(
     imagePickEnabled: Boolean,
     onAddFile: () -> Unit,
     onAddImage: () -> Unit,
+    onTakePhoto: () -> Unit,
     onRemoveAttachment: (SelectedFile) -> Unit,
     onPreviewAttachment: (SelectedFile) -> Unit,
     optionsExpanded: Boolean,
@@ -204,7 +206,8 @@ internal fun ChatComposer(
                         imagePickEnabled = imagePickEnabled,
                         enabled = !isBusy,
                         onAddFile = onAddFile,
-                        onAddImage = onAddImage
+                        onAddImage = onAddImage,
+                        onTakePhoto = onTakePhoto
                     )
 
                     OptionsButton(
@@ -247,7 +250,8 @@ private fun AttachButton(
     imagePickEnabled: Boolean,
     enabled: Boolean,
     onAddFile: () -> Unit,
-    onAddImage: () -> Unit
+    onAddImage: () -> Unit,
+    onTakePhoto: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -295,6 +299,21 @@ private fun AttachButton(
                 onClick = {
                     menuOpen = false
                     onAddImage()
+                }
+            )
+            // 相机只在模型支持图片输入时出现：这个菜单本身也只在 imagePickEnabled 时展开
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_take_photo)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.PhotoCamera,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = {
+                    menuOpen = false
+                    onTakePhoto()
                 }
             )
         }

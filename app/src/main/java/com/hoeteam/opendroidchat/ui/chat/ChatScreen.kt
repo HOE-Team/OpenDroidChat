@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -65,12 +66,15 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.collectAsState
 import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.LlmModel
 import com.hoeteam.opendroidchat.data.McpSegment
 import com.hoeteam.opendroidchat.data.Message
 import com.hoeteam.opendroidchat.data.SelectedFile
+import com.hoeteam.opendroidchat.data.createCameraTarget
+import com.hoeteam.opendroidchat.data.normalizeCapturedImage
 import com.hoeteam.opendroidchat.data.selectFileFromUri
 import com.hoeteam.opendroidchat.data.supportedTextMimeTypes
 import com.hoeteam.opendroidchat.data.supportsImageInput
@@ -80,6 +84,7 @@ import com.hoeteam.opendroidchat.viewmodel.ChatEvent
 import com.hoeteam.opendroidchat.viewmodel.ChatPhase
 import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
 import com.hoeteam.opendroidchat.viewmodel.ModelState
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -302,6 +307,69 @@ private fun ChatWorkspace(
         }
     }
 
+    // 相机拍摄：先准备好目标文件与它的 FileProvider Uri，再交给系统相机写盘
+    var pendingCapturePath by remember { mutableStateOf<String?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val path = pendingCapturePath
+        pendingCapturePath = null
+        if (path.isNullOrBlank()) return@rememberLauncherForActivityResult
+
+        val captured = File(path)
+        if (!success) {
+            // 用户取消：把预创建的空文件删掉，别在附件目录里留垃圾
+            runCatching { captured.delete() }
+            return@rememberLauncherForActivityResult
+        }
+
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) {
+                runCatching { normalizeCapturedImage(captured) }.getOrNull()
+            }
+            if (ready == null || !ready.exists() || ready.length() == 0L) {
+                runCatching { captured.delete() }
+                snackbarHostState.showSnackbar(context.getString(R.string.chat_camera_failed))
+                return@launch
+            }
+            // 和相册选图走同一个入口：生成 SelectedFile 后追加到附件列表
+            viewModel.addAttachments(
+                listOf(
+                    SelectedFile(
+                        uri = Uri.fromFile(ready).toString(),
+                        fileName = ready.name,
+                        isCodeFile = false,
+                        content = "",
+                        isImage = true,
+                        mimeType = "image/jpeg",
+                        localPath = ready.absolutePath
+                    )
+                )
+            )
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        runCatching {
+            val target = createCameraTarget(context)
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                target
+            )
+            pendingCapturePath = target.absolutePath
+            cameraLauncher.launch(uri)
+        }.onFailure {
+            pendingCapturePath = null
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.chat_camera_unavailable)
+                )
+            }
+        }
+    }
+
     val photoPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
@@ -463,6 +531,7 @@ private fun ChatWorkspace(
                         imagePickEnabled = allowImages,
                         onAddFile = { filePickerLauncher.launch(supportedTextMimeTypes()) },
                         onAddImage = launchPhotoPicker,
+                        onTakePhoto = launchCamera,
                         onRemoveAttachment = viewModel::removeAttachment,
                         onPreviewAttachment = { previewFile = it },
                         optionsExpanded = optionsExpanded,

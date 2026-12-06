@@ -323,4 +323,9 @@
     <string name="drawer_mcp">MCP 配置</string>
     <string name="nav_open_drawer">打开导航菜单</string>
     <string name="nav_back">返回</string>
+
+    <!-- 相机拍摄 -->
+    <string name="chat_take_photo">相机</string>
+    <string name="chat_camera_unavailable">未找到可用的相机应用</string>
+    <string name="chat_camera_failed">拍照失败，请重试</string>
 </resources>

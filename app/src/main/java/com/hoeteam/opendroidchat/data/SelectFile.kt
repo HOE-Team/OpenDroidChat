@@ -6,9 +6,17 @@ The source code is open-sourced under the MIT License.
 package com.hoeteam.opendroidchat.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 // 支持的文本文件 MIME 类型
@@ -139,6 +147,87 @@ private fun copyUriToAttachment(context: Context, uri: Uri, fileName: String): S
     } catch (_: Exception) {
         target.delete()
         null
+    }
+}
+
+/**
+ * 相机拍摄的目标文件。
+ *
+ * 和相册选图一样落在 filesDir/attachments 下：拍照只是"输入端"的差别，
+ * 后续的预览、发送、清理完全共用同一套附件逻辑。
+ */
+fun createCameraTarget(context: Context): File {
+    val directory = File(context.filesDir, "attachments").apply { mkdirs() }
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    return File(directory, "IMG_$stamp.jpg")
+}
+
+/**
+ * 把相机拍出来的照片转正，并把长边限制在 [maxSide] 以内。
+ *
+ * 相机的原始 JPEG 通常只用 EXIF 标记方向，像素并没有旋转：
+ * 不处理的话预览会歪、发给模型的数据也可能被理解成横躺的图。
+ * 顺便降采样一次，避免 48MP 照片转成 base64 后把请求撑爆。
+ */
+fun normalizeCapturedImage(file: File, maxSide: Int = 2048): File {
+    if (!file.exists() || file.length() == 0L) return file
+
+    val orientation = runCatching {
+        ExifInterface(file.absolutePath).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return file
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > maxSide || bounds.outHeight / sampleSize > maxSide) {
+        sampleSize *= 2
+    }
+
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    val bitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath, options) }
+        .getOrNull() ?: return file
+
+    val matrix = Matrix().apply {
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                postRotate(90f)
+                postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                postRotate(270f)
+                postScale(-1f, 1f)
+            }
+        }
+    }
+
+    // 既不需要转正、也不需要降采样时，保持原文件不动，省掉一次 JPEG 重压缩
+    if (matrix.isIdentity && sampleSize == 1) {
+        bitmap.recycle()
+        return file
+    }
+
+    val upright = runCatching {
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }.getOrDefault(bitmap)
+
+    return runCatching {
+        FileOutputStream(file).use { out ->
+            upright.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        }
+        file
+    }.getOrDefault(file).also {
+        if (upright !== bitmap) upright.recycle()
+        bitmap.recycle()
     }
 }
 

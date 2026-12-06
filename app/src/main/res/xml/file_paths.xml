@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 相机拍摄与相册选图都落在 filesDir/attachments 下 -->
+    <files-path
+        name="attachments"
+        path="attachments/" />
+</paths>

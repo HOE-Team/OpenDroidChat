@@ -322,4 +322,9 @@
     <string name="drawer_mcp">MCP settings</string>
     <string name="nav_open_drawer">Open navigation</string>
     <string name="nav_back">Back</string>
+
+    <!-- 相机拍摄 -->
+    <string name="chat_take_photo">Camera</string>
+    <string name="chat_camera_unavailable">No camera app available</string>
+    <string name="chat_camera_failed">Couldn\'t capture the photo, please try again</string>
 </resources>
