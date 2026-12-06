@@ -92,6 +92,14 @@ class ConversationRepository(context: Context) {
         }
     }
 
+    /**
+     * 该 id 的会话是否已经存在。
+     *
+     * 导入用它做幂等：同一个导出包重复导入时，已存在的会话直接跳过，
+     * 既不会产生重复条目，也不会覆盖用户后续的修改。
+     */
+    fun exists(conversationId: String): Boolean = conversationFile(conversationId).exists()
+
     /** 删除单个会话 */
     suspend fun delete(conversationId: String) = withContext(Dispatchers.IO) {
         mutex.withLock {

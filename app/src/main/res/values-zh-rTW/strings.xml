@@ -347,4 +347,16 @@
     <string name="danger_confirm_hint">在此輸入確認文字</string>
     <string name="danger_confirm_action">開啟</string>
     <string name="danger_cancel">取消</string>
+
+    <!-- 导入对话 -->
+    <string name="settings_section_data">資料</string>
+    <string name="settings_import_conversations">匯入對話</string>
+    <string name="settings_import_conversations_desc">從支援的供應商匯出包還原對話（目前支援 DeepSeek 的 .zip）</string>
+    <string name="import_in_progress_title">正在匯入</string>
+    <string name="import_in_progress_message">解析匯出包並寫入本機，請稍候…</string>
+    <string name="import_done_title">匯入完成</string>
+    <string name="import_done_message">成功匯入 %1$d 個對話，略過 %2$d 個已存在的對話。</string>
+    <string name="import_failed_title">匯入失敗</string>
+    <string name="import_ok">好的</string>
+    <string name="import_pruned_warning">另有 %1$d 個最舊的對話因超過 100 條上限被清除。</string>
 </resources>

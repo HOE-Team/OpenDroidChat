@@ -57,6 +57,14 @@ sealed interface ChatEvent {
     data class Error(val message: String, val canRetry: Boolean) : ChatEvent
 }
 
+/** 导入对话的界面状态。导入跑在 ViewModel 里，离开设置页也不会被打断。 */
+sealed interface ImportUiState {
+    data object Idle : ImportUiState
+    data object Running : ImportUiState
+    data class Done(val result: ImportResult) : ImportUiState
+    data class Failed(val message: String) : ImportUiState
+}
+
 class ChatViewModel(
     private val apiService: LlmApiService,
     private val settingsRepository: SettingsRepository,
@@ -225,6 +233,66 @@ class ChatViewModel(
 
     /** 历史对话列表（按最近更新时间倒序） */
     val conversations: StateFlow<List<ConversationSummary>> = conversationRepository.conversations
+
+    // ------------------- 导入对话 -------------------
+
+    private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
+    val importState: StateFlow<ImportUiState> = _importState.asStateFlow()
+
+    /**
+     * 从供应商导出包导入对话。
+     *
+     * 解析在 IO 上做，落盘逐个串行；已经导入过的会话按 id 跳过，可以重复导入同一个包。
+     * 运行在 viewModelScope 里，用户中途离开设置页也不会把导入打断。
+     */
+    fun startImport(context: Context, uri: android.net.Uri) {
+        if (_importState.value is ImportUiState.Running) return
+        _importState.value = ImportUiState.Running
+
+        viewModelScope.launch {
+            _importState.value = try {
+                val result = withContext(Dispatchers.IO) {
+                    val conversations = ChatImportService.parse(context.applicationContext, uri)
+
+                    // 先记下导入前有哪些会话：仓库有 100 条上限，导入可能触发清理，
+                    // 这里统计"被清理掉的旧会话"，好在结果里如实告诉用户
+                    conversationRepository.refresh()
+                    val beforeIds = conversationRepository.conversations.value.map { it.id }.toSet()
+
+                    var imported = 0
+                    var skipped = 0
+                    var failed = 0
+                    conversations.forEach { conversation ->
+                        if (conversationRepository.exists(conversation.id)) {
+                            skipped++
+                        } else {
+                            runCatching { conversationRepository.save(conversation) }
+                                .onSuccess { imported++ }
+                                .onFailure { failed++ }
+                        }
+                    }
+
+                    conversationRepository.refresh()
+                    val afterIds = conversationRepository.conversations.value.map { it.id }.toSet()
+                    val pruned = beforeIds.count { it !in afterIds }
+
+                    ImportResult(
+                        imported = imported,
+                        skipped = skipped,
+                        failed = failed,
+                        pruned = pruned
+                    )
+                }
+                ImportUiState.Done(result)
+            } catch (e: Exception) {
+                ImportUiState.Failed(e.localizedMessage ?: e.message ?: "导入失败")
+            }
+        }
+    }
+
+    fun clearImportState() {
+        _importState.value = ImportUiState.Idle
+    }
 
     init {
         restoreLastConversation()

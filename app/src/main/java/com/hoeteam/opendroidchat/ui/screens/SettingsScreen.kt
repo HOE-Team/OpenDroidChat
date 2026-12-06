@@ -5,6 +5,8 @@ The source code is open-sourced under the MIT License.
 */
 package com.hoeteam.opendroidchat.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
@@ -39,6 +42,7 @@ import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.SettingsRepository
 import com.hoeteam.opendroidchat.data.UpdateManager
 import com.hoeteam.opendroidchat.ui.components.AppTextField
+import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
 import com.hoeteam.opendroidchat.network.VersionType
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +59,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    viewModel: ChatViewModel,
     currentDarkTheme: Boolean,
     onThemeToggle: (Boolean) -> Unit,
     onNavigateToAbout: () -> Unit,
@@ -73,6 +78,14 @@ fun SettingsScreen(
 
     // 启动时是否恢复上次对话（默认关闭，即每次启动都是新对话）
     val resumeLastConversation by settingsRepository.resumeLastConversationFlow.collectAsState(initial = false)
+
+    // 导入对话：选一个受支持的导出包（目前是 DeepSeek 的 .zip）
+    val importState by viewModel.importState.collectAsState()
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.startImport(context, uri)
+    }
 
     // 危险区域开关（默认关闭）
     val allowInsecureHttp by settingsRepository.allowInsecureHttpFlow.collectAsState(initial = false)
@@ -334,17 +347,27 @@ fun SettingsScreen(
                 )
             }
 
-            // ===== 支持与关于 =====
+            // ===== 数据 =====
             SettingsGroup(
-                title = stringResource(R.string.settings_section_about),
-                dividerVisible = false
+                title = stringResource(R.string.settings_section_data),
+                dividerVisible = true
             ) {
                 SettingsListItem(
-                    headline = stringResource(R.string.settings_about_app),
-                    subhead = stringResource(R.string.settings_about_app_desc),
-                    icon = Icons.Filled.Info,
-                    onClick = onNavigateToAbout,
-                    trailing = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(20.dp)) }
+                    headline = stringResource(R.string.settings_import_conversations),
+                    subhead = stringResource(R.string.settings_import_conversations_desc),
+                    icon = Icons.Filled.FileDownload,
+                    onClick = {
+                        importLauncher.launch(
+                            arrayOf("application/zip", "application/octet-stream")
+                        )
+                    },
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 )
             }
 
@@ -368,6 +391,27 @@ fun SettingsScreen(
                     }
                 }
             )
+
+            // 危险区域之后补一条分割线，保持各分组之间的节奏一致
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            // ===== 支持与关于 =====
+            // 关于类信息放到最后：它不是常用设置，放在最下面最不打扰
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_about),
+                dividerVisible = false
+            ) {
+                SettingsListItem(
+                    headline = stringResource(R.string.settings_about_app),
+                    subhead = stringResource(R.string.settings_about_app_desc),
+                    icon = Icons.Filled.Info,
+                    onClick = onNavigateToAbout,
+                    trailing = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(20.dp)) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(32.dp))
         }
@@ -434,10 +478,85 @@ fun SettingsScreen(
             }
         )
     }
+
+    ImportDialogs(
+        state = importState,
+        onDismiss = viewModel::clearImportState
+    )
 }
 
 /** 危险区域里的两个开关 */
 private enum class DangerSetting { InsecureHttp, UnlimitedUpload }
+
+/** 导入进行中 / 结果提示 */
+@Composable
+private fun ImportDialogs(
+    state: com.hoeteam.opendroidchat.viewmodel.ImportUiState,
+    onDismiss: () -> Unit
+) {
+    when (state) {
+        com.hoeteam.opendroidchat.viewmodel.ImportUiState.Idle -> Unit
+
+        com.hoeteam.opendroidchat.viewmodel.ImportUiState.Running -> AlertDialog(
+            // 导入期间不允许关闭，避免用户以为没在跑而重复选择文件
+            onDismissRequest = {},
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.import_in_progress_title), fontWeight = FontWeight.Bold) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(stringResource(R.string.import_in_progress_message))
+                }
+            },
+            confirmButton = {}
+        )
+
+        is com.hoeteam.opendroidchat.viewmodel.ImportUiState.Done -> AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.import_done_title), fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(
+                            R.string.import_done_message,
+                            state.result.imported,
+                            state.result.skipped
+                        )
+                    )
+                    if (state.result.pruned > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.import_pruned_warning,
+                                state.result.pruned
+                            ),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.import_ok), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+
+        is com.hoeteam.opendroidchat.viewmodel.ImportUiState.Failed -> AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.import_failed_title), fontWeight = FontWeight.Bold) },
+            text = { Text(state.message) },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.import_ok), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
 
 /**
  * 危险区域：带红色描边的卡片，两个默认关闭的开关。

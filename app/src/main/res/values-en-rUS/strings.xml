@@ -347,4 +347,16 @@
     <string name="danger_confirm_hint">Type the confirmation text</string>
     <string name="danger_confirm_action">Enable</string>
     <string name="danger_cancel">Cancel</string>
+
+    <!-- 导入对话 -->
+    <string name="settings_section_data">Data</string>
+    <string name="settings_import_conversations">Import conversations</string>
+    <string name="settings_import_conversations_desc">Restore chats from a supported provider export (DeepSeek .zip for now)</string>
+    <string name="import_in_progress_title">Importing</string>
+    <string name="import_in_progress_message">Parsing the export and writing to local storage…</string>
+    <string name="import_done_title">Import complete</string>
+    <string name="import_done_message">Imported %1$d conversations, skipped %2$d that already existed.</string>
+    <string name="import_failed_title">Import failed</string>
+    <string name="import_ok">OK</string>
+    <string name="import_pruned_warning">%1$d older conversations were removed to stay under the 100-chat limit.</string>
 </resources>

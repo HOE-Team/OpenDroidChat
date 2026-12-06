@@ -409,6 +409,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 val isDarkTheme by themeViewModel.darkThemeEnabled.collectAsState()
 
                 SettingsScreen(
+                    viewModel = viewModel,
                     // 传入主题状态和切换回调
                     currentDarkTheme = isDarkTheme,
                     onThemeToggle = { themeViewModel.setDarkTheme(it) },
