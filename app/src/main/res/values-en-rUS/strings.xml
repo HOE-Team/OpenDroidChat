@@ -371,4 +371,9 @@
     <string name="chat_model_switch">Switch model</string>
     <string name="model_settings_default_hint">Tap a model to make it the default.</string>
     <string name="model_list_default_badge">Default</string>
+
+    <!-- 关于页品牌区 -->
+    <string name="about_app_tagline">An open-source, lightweight LLM API chat client for Android 6+</string>
+    <string name="about_website">Website</string>
+    <string name="about_source_code">View source</string>
 </resources>

@@ -372,4 +372,9 @@
     <string name="chat_model_switch">切换模型</string>
     <string name="model_settings_default_hint">点击选中项设为默认模型。</string>
     <string name="model_list_default_badge">默认</string>
+
+    <!-- 关于页品牌区 -->
+    <string name="about_app_tagline">一款为 Android 6+ 设计的开源、轻量级 LLM API 聊天客户端</string>
+    <string name="about_website">网站</string>
+    <string name="about_source_code">查看源代码</string>
 </resources>

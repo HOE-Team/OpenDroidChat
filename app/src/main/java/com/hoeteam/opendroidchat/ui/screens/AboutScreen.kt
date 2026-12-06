@@ -15,12 +15,15 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,6 +51,15 @@ import com.hoeteam.opendroidchat.network.UpdateCheckResult
 import com.hoeteam.opendroidchat.network.VersionType
 import kotlinx.coroutines.*
 
+/** 网站与源码仓库地址 */
+private const val ABOUT_WEBSITE_URL = "https://hoe-team.xyz/OpenDroidChat"
+private const val ABOUT_SOURCE_URL = "https://github.com/HOE-Team/OpenDroidChat"
+
+/** 打开链接：设备上没有浏览器时不要抛出异常把页面带崩 */
+private fun androidx.compose.ui.platform.UriHandler.openUriQuietly(url: String) {
+    runCatching { openUri(url) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
@@ -55,6 +70,7 @@ fun AboutScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val updateManager = remember { UpdateManager(context) }
+    val uriHandler = LocalUriHandler.current
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -135,13 +151,60 @@ fun AboutScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 项目介绍（M3E 描边卡片）
-            M3ESection(title = stringResource(R.string.about_app_name)) {
-                Text(
-                    text = stringResource(R.string.about_app_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                    lineHeight = 24.sp
-                )
+            // 品牌区：名称 / Logo / 一句话介绍 / 两个入口按钮
+            // 用 M3ESection 的描边容器包住，和页面其它卡片共用同一套圆角、描边与内边距
+            M3ESection {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(R.string.about_app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.2).sp
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Image(
+                        painter = painterResource(R.drawable.odc_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(88.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = stringResource(R.string.about_app_tagline),
+                        // bodySmall：这句标语在 bodyMedium 下会差一个字换行，末行只剩一个"端"
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        M3EPillButton(
+                            text = stringResource(R.string.about_website),
+                            onClick = { uriHandler.openUriQuietly(ABOUT_WEBSITE_URL) },
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Filled.Language
+                        )
+                        M3EPillButton(
+                            text = stringResource(R.string.about_source_code),
+                            onClick = { uriHandler.openUriQuietly(ABOUT_SOURCE_URL) },
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Filled.Code
+                        )
+                    }
+                }
             }
 
             // 版本信息卡片
