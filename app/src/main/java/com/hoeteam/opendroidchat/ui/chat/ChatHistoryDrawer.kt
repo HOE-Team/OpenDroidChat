@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.ConversationSummary
+import com.hoeteam.opendroidchat.ui.components.AppTextField
 import java.util.Calendar
 
 /**
@@ -88,6 +90,7 @@ internal fun ChatHistoryDrawer(
     onNewConversation: () -> Unit,
     onOpenConversation: (ConversationSummary) -> Unit,
     onDeleteConversation: (ConversationSummary) -> Unit,
+    onRenameConversation: (ConversationSummary, String) -> Unit,
     onClearAllConversations: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenMcp: () -> Unit,
@@ -96,6 +99,7 @@ internal fun ChatHistoryDrawer(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var conversationToDelete by remember { mutableStateOf<ConversationSummary?>(null) }
+    var conversationToRename by remember { mutableStateOf<ConversationSummary?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
 
     val normalizedQuery = query.trim()
@@ -232,7 +236,8 @@ internal fun ChatHistoryDrawer(
                                     isActive = summary.id == activeConversationId,
                                     enabled = !isGenerating,
                                     onClick = { onOpenConversation(summary) },
-                                    onDelete = { conversationToDelete = summary }
+                                    onDelete = { conversationToDelete = summary },
+                                    onRename = { conversationToRename = summary }
                                 )
                             }
                         }
@@ -328,6 +333,53 @@ internal fun ChatHistoryDrawer(
             },
             dismissButton = {
                 TextButton(onClick = { conversationToDelete = null }) {
+                    Text(stringResource(R.string.history_cancel))
+                }
+            }
+        )
+    }
+
+    // 修改标题：预填当前标题，保存后立刻反映到列表和顶栏
+    conversationToRename?.let { target ->
+        val fallbackTitle = stringResource(R.string.history_untitled)
+        var draft by remember(target.id) {
+            mutableStateOf(target.title.ifBlank { fallbackTitle })
+        }
+
+        AlertDialog(
+            onDismissRequest = { conversationToRename = null },
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = stringResource(R.string.history_rename_title),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                AppTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = stringResource(R.string.history_rename_hint),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRenameConversation(target, draft)
+                        conversationToRename = null
+                    },
+                    enabled = draft.isNotBlank()
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_rename_save),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { conversationToRename = null }) {
                     Text(stringResource(R.string.history_cancel))
                 }
             }
@@ -537,7 +589,8 @@ private fun HistoryRow(
     isActive: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRename: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -604,7 +657,7 @@ private fun HistoryRow(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.history_delete),
+                        contentDescription = stringResource(R.string.history_more),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     )
@@ -613,6 +666,20 @@ private fun HistoryRow(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.history_rename)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onRename()
+                        }
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(

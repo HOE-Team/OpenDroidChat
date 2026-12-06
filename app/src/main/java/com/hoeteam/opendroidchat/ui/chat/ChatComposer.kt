@@ -179,8 +179,9 @@ internal fun ChatComposer(
                         lineHeight = 22.sp
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                    // 回车只负责换行：发送统一交给右下角的按钮，
+                    // 避免想写多行时被输入法的"发送"键直接发出去
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     maxLines = 6,
                     decorationBox = { innerTextField ->
                         Box(contentAlignment = Alignment.CenterStart) {

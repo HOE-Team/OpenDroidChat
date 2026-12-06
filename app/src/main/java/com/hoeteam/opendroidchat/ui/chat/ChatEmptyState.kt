@@ -75,8 +75,6 @@ private val SUGGESTIONS = listOf(
  */
 @Composable
 internal fun ChatEmptyState(
-    modelName: String,
-    thinkingEnabled: Boolean,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -126,23 +124,6 @@ internal fun ChatEmptyState(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = buildString {
-                    append(stringResource(R.string.chat_empty_subtitle, modelName))
-                    if (thinkingEnabled) {
-                        append("  ·  ")
-                        append(stringResource(R.string.chat_chip_thinking))
-                    }
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(Modifier.height(26.dp))

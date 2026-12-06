@@ -504,6 +504,9 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     }
                 },
                 onDeleteConversation = { summary -> viewModel.deleteConversation(summary.id) },
+                onRenameConversation = { summary, title ->
+                    viewModel.renameConversation(summary.id, title)
+                },
                 onClearAllConversations = { viewModel.deleteAllConversations() },
                 onOpenModels = {
                     navigateToRootScreen(Destinations.MODEL_SETTINGS)

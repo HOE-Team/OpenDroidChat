@@ -289,4 +289,11 @@
     <string name="chat_take_photo">相机</string>
     <string name="chat_camera_unavailable">未找到可用的相机应用</string>
     <string name="chat_camera_failed">拍照失败，请重试</string>
+
+    <!-- 会话重命名 -->
+    <string name="history_rename">修改标题</string>
+    <string name="history_rename_title">修改对话标题</string>
+    <string name="history_rename_hint">输入新的标题</string>
+    <string name="history_rename_save">保存</string>
+    <string name="history_more">更多操作</string>
 </resources>

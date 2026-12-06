@@ -432,8 +432,6 @@ private fun ChatWorkspace(
             Box(modifier = Modifier.weight(1f)) {
                 if (messages.isEmpty()) {
                     ChatEmptyState(
-                        modelName = model.name,
-                        thinkingEnabled = thinkingEnabled,
                         onSuggestion = { suggestion ->
                             viewModel.updateInputText(suggestion)
                             focusRequest += 1

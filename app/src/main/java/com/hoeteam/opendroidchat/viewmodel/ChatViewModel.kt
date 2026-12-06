@@ -957,6 +957,33 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * 重命名一条历史对话。
+     *
+     * 只改标题、不碰 updatedAt：改名不算一次新的对话活动，不应该把它顶到列表最上面。
+     * 如果改的是当前对话，内存里的实体也要同步改，
+     * 否则下一次 persistActiveConversation 会拿旧标题把磁盘上的新标题盖回去。
+     */
+    fun renameConversation(conversationId: String, newTitle: String) {
+        val title = newTitle.trim()
+        if (title.isEmpty()) return
+
+        viewModelScope.launch {
+            persistenceMutex.withLock {
+                val current = activeConversation
+                val target = if (current?.id == conversationId) {
+                    val renamed = current.copy(title = title)
+                    activeConversation = renamed
+                    _conversationTitle.value = title
+                    renamed
+                } else {
+                    conversationRepository.load(conversationId) ?: return@withLock
+                }
+                conversationRepository.save(target.copy(title = title))
+            }
+        }
+    }
+
     /** 删除单条历史对话；若删除的正是当前对话，则顺带清空界面 */
     fun deleteConversation(conversationId: String) {
         if (isBusy) return

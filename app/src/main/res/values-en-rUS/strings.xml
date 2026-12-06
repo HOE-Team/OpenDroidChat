@@ -327,4 +327,11 @@
     <string name="chat_take_photo">Camera</string>
     <string name="chat_camera_unavailable">No camera app available</string>
     <string name="chat_camera_failed">Couldn\'t capture the photo, please try again</string>
+
+    <!-- 会话重命名 -->
+    <string name="history_rename">Rename</string>
+    <string name="history_rename_title">Rename chat</string>
+    <string name="history_rename_hint">Enter a new title</string>
+    <string name="history_rename_save">Save</string>
+    <string name="history_more">More actions</string>
 </resources>
