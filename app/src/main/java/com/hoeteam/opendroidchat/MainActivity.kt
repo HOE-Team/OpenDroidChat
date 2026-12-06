@@ -12,6 +12,12 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -285,6 +291,11 @@ object Destinations {
     const val ARG_MCP_SERVER_ID = "serverId"
 }
 
+/** 页面切换动画的时长参数：进入/退出 300ms，淡入 200ms，淡出 160ms */
+private const val PAGE_TRANSITION_MS = 300
+private const val PAGE_FADE_IN_MS = 200
+private const val PAGE_FADE_OUT_MS = 160
+
 @Composable
 fun MainNavigation(themeViewModel: ThemeViewModel) {
     val navController = rememberNavController()
@@ -369,7 +380,34 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
         NavHost(
             navController = navController as NavHostController,
             startDestination = Destinations.CHAT_SCREEN,
-            modifier = modifier.fillMaxSize()
+            modifier = modifier.fillMaxSize(),
+            // 页面切换动效：
+            // 位移只取屏宽的 1/4（进入）/ 1/10（退场），不做整屏横移——
+            // 聊天类应用里整屏滑动太重，轻推 + 淡入更像"换了一层"而不是"换了一个 App"。
+            enterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { it / 4 },
+                    animationSpec = tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(PAGE_FADE_IN_MS))
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { -it / 10 },
+                    animationSpec = tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(PAGE_FADE_OUT_MS))
+            },
+            popEnterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { -it / 10 },
+                    animationSpec = tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(PAGE_FADE_IN_MS))
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { it / 4 },
+                    animationSpec = tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(PAGE_FADE_OUT_MS))
+            }
         ) {
             // 1. 聊天界面
             composable(Destinations.CHAT_SCREEN) {
