@@ -5,6 +5,8 @@ on:
     branches: ["main"]
     paths:
       - 'webpage/**'
+  # 允许在 Actions 页面手动触发部署（例如只改了配置、或需要重新发布一次）
+  workflow_dispatch:
 
 permissions:
   contents: read
