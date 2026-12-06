@@ -54,6 +54,64 @@ jobs:
           NEW_VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           echo "New versionName: $NEW_VERSION_NAME"
 
+      - name: Apply nightly logo
+        run: |
+          set -euo pipefail
+          SRC=".github/workflows/resource/odc-nightly.png"
+          RES="app/src/main/res"
+
+          test -f "$SRC"
+          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi"
+
+          # 缩放工具：优先 magick（IM7），其次 convert（IM6）。注意 Windows 自带同名 convert.exe，
+          # 所以要检查 -version 输出里有没有 imagemagick，避免误用。
+          SCALER=0
+          if command -v magick >/dev/null 2>&1; then
+            SCALER=1
+          elif command -v convert >/dev/null 2>&1 && convert -version 2>/dev/null | grep -qi imagemagick; then
+            SCALER=2
+          fi
+
+          scale() {
+            case "$SCALER" in
+              1) magick "$1" -resize "$2" "$3" ;;
+              2) convert "$1" -resize "$2" "$3" ;;
+              *) cp "$1" "$3" ;;
+            esac
+          }
+
+          # 1) 启动图标位图 + 关于页 Logo 都换成 nightly 版本。
+          #    源图 2048×2048，直接当图标背景会给启动器带来 ~16MB 的解码开销，所以缩到 512。
+          scale "$SRC" 512x512 "$RES/drawable-nodpi/ic_launcher_nightly.png"
+          scale "$SRC" 288x288 "$RES/drawable-nodpi/odc_logo.png"
+          if [ "$SCALER" = "0" ]; then
+            echo '::warning::ImageMagick not found, nightly logo is used at full size'
+          fi
+
+          # 2) Android 8.0+：自适应图标。nightly 图是满幅不透明的，整幅当背景层，
+          #    前台留空，由系统按桌面形状裁剪。
+          for NAME in ic_launcher ic_launcher_round; do
+            cat > "$RES/mipmap-anydpi-v26/$NAME.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_nightly" />
+              <foreground android:drawable="@android:color/transparent" />
+          </adaptive-icon>
+          XML
+          done
+
+          # 3) Android 7.x 及以下：普通位图图标（anydpi 优先于各密度坑位）
+          for NAME in ic_launcher ic_launcher_round; do
+            cat > "$RES/mipmap-anydpi/$NAME.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+              android:src="@drawable/ic_launcher_nightly" />
+          XML
+          done
+
+          echo '=== nightly launcher icon ==='
+          cat "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
