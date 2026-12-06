@@ -234,7 +234,11 @@ fun M3EPillLabel(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = contentColor
+            color = contentColor,
+            // 药丸永远单行：宽度不够时由外层（FlowRow）把它整体挤到下一行，
+            // 而不是把"默认"两个字竖着折成两行
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

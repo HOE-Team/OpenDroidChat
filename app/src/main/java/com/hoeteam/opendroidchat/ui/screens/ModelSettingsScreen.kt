@@ -97,13 +97,21 @@ fun ModelSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "section_title") {
-                    Text(
-                        text = stringResource(R.string.model_settings_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
-                    )
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                        Text(
+                            text = stringResource(R.string.model_settings_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        // 这里选的是"默认模型"：新对话默认用它，具体对话可在聊天页顶栏单独切换
+                        Text(
+                            text = stringResource(R.string.model_settings_default_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
                 items(allModels, key = { it.id }) { model ->
                     ModelListItem(

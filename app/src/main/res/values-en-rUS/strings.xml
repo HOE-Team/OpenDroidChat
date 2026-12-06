@@ -366,4 +366,9 @@
     <string name="settings_scroll_speed_normal">Normal</string>
     <string name="settings_scroll_speed_fast">Fast</string>
     <string name="settings_scroll_speed_fastest">Fastest</string>
+
+    <!-- 会话级模型切换 -->
+    <string name="chat_model_switch">Switch model</string>
+    <string name="model_settings_default_hint">Tap a model to make it the default.</string>
+    <string name="model_list_default_badge">Default</string>
 </resources>

@@ -35,9 +35,8 @@
               <li><strong>Jetpack Compose</strong> — 声明式 UI 框架</li>
               <li><strong>Material Design 3 (M3)</strong> — 原生 GUI 设计实现</li>
               <li><strong>Gradle</strong> — 构建工具</li>
-              <li><strong>Compose Markdown</strong> — 渲染聊天中的 Markdown</li>
-              <li><strong>OkHttp</strong> — HTTP 客户端</li>
-              <li><strong>Ktor</strong> — 异步 HTTP 客户端</li>
+              <li><strong>multiplatform-markdown-renderer</strong> — 纯 Compose Markdown 渲染</li>
+              <li><strong>Ktor</strong> — HTTP 客户端，用于 LLM API 与 MCP 通信</li>
             </ul>
           </div>
 
@@ -45,10 +44,13 @@
             <h4><img src="assets/star_shine.svg" alt="" style="width:24px;height:24px;vertical-align:middle;margin-right:6px"> 特性</h4>
             <ul class="material-list">
               <li>支持 Android 6.0(API23) 及以上</li>
-              <li>系统原生、美观的 Compose + M3 界面</li>
-              <li>支持 Markdown 消息渲染（代码块、标题、链接等）</li>
-              <li>轻量级，易于安装和使用；支持多种 LLM API 并对 API Key 进行加密保护</li>
-              <li>支持本地上传文本、代码文件</li>
+              <li>系统原生、美观的 Compose + M3 Expressive 界面，支持深色模式与页面切换动画</li>
+              <li>支持 Markdown 消息渲染（代码块、标题、链接等）与流式输出</li>
+              <li>思考模式、MCP 工具调用，可逐条查看推理过程与工具记录</li>
+              <li>图片、文本、代码文件均可作为上下文（多选上传、拍照、点击预览）</li>
+              <li>历史对话自动保存：可重命名、可从 DeepSeek 导出包批量导入</li>
+              <li>每条对话可单独选择模型，模型配置页设置的是新对话的默认模型</li>
+              <li>轻量级，易于安装和使用；API Key 使用 Android Keystore 加密保护</li>
             </ul>
           </div>
 
@@ -59,8 +61,7 @@
               <li>Google Gemini</li>
               <li>DeepSeek</li>
               <li>Dashscope (阿里云百炼)</li>
-              <li>Claude</li>
-              <li>多数自定义API</li>
+              <li>自定义 OpenAI 兼容 API（可接入 Claude 等网关）</li>
             </ul>
           </div>
         </div>

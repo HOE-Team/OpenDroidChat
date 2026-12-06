@@ -72,32 +72,53 @@ class ChatViewModel(
 ) : ViewModel() {
 
     // ------------------- UI 状态 -------------------
-    // modelState 明确区分“DataStore 还没读完”和“确实没有配置模型”，
-    // 这样 ChatScreen 冷启动时不会先闪一下空配置页。
-    // WhileSubscribed：没有界面订阅时停止下游收集，避免设置写入牵连聊天页重组。
-    val modelState: StateFlow<ModelState> = settingsRepository.currentModelFlow
-        .map { model ->
-            if (model == null) ModelState.Missing else ModelState.Ready(model)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = ModelState.Loading
-        )
+    // 模型分成两层：
+    // - 默认模型：设置页里选的那一个，新对话默认用它；
+    // - 会话模型：某条对话单独指定的模型，跟着会话实体一起落盘。
+    // chatModel 就是"当前这条对话实际在用的模型"：会话模型优先，没指定才落到默认模型。
+    val allModels: StateFlow<List<LlmModel>> = settingsRepository.allModelsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
 
-    val currentModel: StateFlow<LlmModel?> = modelState
-        .map { (it as? ModelState.Ready)?.model }
+    /** 设置页选的默认模型（模型管理页用它标出当前选择） */
+    val currentModel: StateFlow<LlmModel?> = settingsRepository.currentModelFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = null
         )
 
-    val allModels: StateFlow<List<LlmModel>> = settingsRepository.allModelsFlow.stateIn(
+    /** 当前会话单独指定的模型 id；null 表示跟随默认模型 */
+    private val _conversationModelId = MutableStateFlow<String?>(null)
+
+    /**
+     * modelState 明确区分“DataStore 还没读完”和“确实没有配置模型”，
+     * 这样 ChatScreen 冷启动时不会先闪一下空配置页。
+     * WhileSubscribed：没有界面订阅时停止下游收集，避免设置写入牵连聊天页重组。
+     */
+    val modelState: StateFlow<ModelState> = combine(
+        settingsRepository.currentModelFlow,
+        allModels,
+        _conversationModelId
+    ) { defaultModel, models, conversationModelId ->
+        val chosen = models.firstOrNull { it.id == conversationModelId } ?: defaultModel
+        if (chosen == null) ModelState.Missing else ModelState.Ready(chosen)
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList()
+        initialValue = ModelState.Loading
     )
+
+    /** 当前会话实际使用的模型（会话指定 > 默认模型） */
+    val chatModel: StateFlow<LlmModel?> = modelState
+        .map { (it as? ModelState.Ready)?.model }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
 
     val mcpServers: StateFlow<List<McpServer>> = settingsRepository.mcpServersFlow.stateIn(
         scope = viewModelScope,
@@ -139,9 +160,20 @@ class ChatViewModel(
     private val isBusy: Boolean
         get() = _phase.value != ChatPhase.Idle
 
-    /** 优先读 modelState，避免 currentModel 的 initial null 在首帧造成误判 */
+    /**
+     * 同步解析"当前会话实际用的模型"。
+     *
+     * StateFlow 的 combine 有传播延迟：切换模型后立刻取 .value 可能还是旧模型，
+     * 所以这里直接用 _conversationModelId + allModels 现算一遍，保证发送/落盘拿到的是新选择。
+     */
     private val activeModel: LlmModel?
-        get() = (modelState.value as? ModelState.Ready)?.model ?: currentModel.value
+        get() {
+            val conversationModel = _conversationModelId.value
+                ?.let { id -> allModels.value.firstOrNull { it.id == id } }
+            return conversationModel
+                ?: (modelState.value as? ModelState.Ready)?.model
+                ?: currentModel.value
+        }
 
     // ------------------- 聊天内的思考 / MCP 快捷开关 -------------------
 
@@ -156,7 +188,7 @@ class ChatViewModel(
 
     /** 供 UI 读取的思考开关：模型不支持思考时恒为 false */
     val thinkingEnabled: StateFlow<Boolean> = combine(
-        currentModel,
+        chatModel,
         _thinkingEnabled
     ) { model, enabled ->
         enabled && (model?.supportsThinking == true)
@@ -166,13 +198,13 @@ class ChatViewModel(
 
     /** 实际生效的思考强度（用户覆盖 > 模型保存值 > provider 默认值） */
     val reasoningEffort: StateFlow<String?> = combine(
-        currentModel,
+        chatModel,
         _reasoningEffort
     ) { model, override ->
         override ?: model?.reasoningEffort ?: model?.defaultReasoningEffort
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val reasoningEffortOptions: StateFlow<List<String>> = currentModel
+    val reasoningEffortOptions: StateFlow<List<String>> = chatModel
         .map { it?.reasoningEffortOptions.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -1044,12 +1076,8 @@ class ChatViewModel(
             persistenceMutex.withLock {
                 settingsRepository.setActiveConversationId(conversation.id)
             }
-            // 如果该对话当初使用的模型仍然存在，就一并切回，保证继续对话时参数一致
-            conversation.modelId?.let { modelId ->
-                if (allModels.value.any { it.id == modelId }) {
-                    settingsRepository.setCurrentModel(modelId)
-                }
-            }
+            // 模型由 applyConversation 恢复成"这条会话自己的模型"，
+            // 不再去改设置页的默认模型：默认模型只负责新对话的初始选择
         }
     }
 
@@ -1169,6 +1197,10 @@ class ChatViewModel(
         _phase.value = ChatPhase.Idle
         _activeConversationId.value = conversation.id
         _conversationTitle.value = conversation.title.ifBlank { null }
+        // 恢复这条会话当初用的模型。这里不校验模型是否还存在：
+        // 冷启动时模型列表可能还没加载完，校验会把"指定了模型"的会话误降级成默认模型；
+        // 真正的兜底在 modelState 里——找不到这个 id 就自动落到默认模型。
+        _conversationModelId.value = conversation.modelId
         lastMessageId = maxOf(lastMessageId, restoredMessages.maxOfOrNull { it.id } ?: 0L)
         _inputText.value = ""
         discardDraftAttachments(deleteFiles = true)
@@ -1180,6 +1212,8 @@ class ChatViewModel(
         activeConversation = null
         _activeConversationId.value = null
         _conversationTitle.value = null
+        // 新对话从默认模型开始
+        _conversationModelId.value = null
         _phase.value = ChatPhase.Idle
         _messages.value = emptyList()
         cancelEditing()
@@ -1243,20 +1277,46 @@ class ChatViewModel(
     }
 
     fun deleteModel(model: LlmModel) {
+        // 删掉的正好是当前会话指定的模型：会话回到"跟随默认模型"
+        if (_conversationModelId.value == model.id) {
+            _conversationModelId.value = null
+        }
         viewModelScope.launch { settingsRepository.deleteModel(model) }
     }
 
+    /**
+     * 设置页里的「默认模型」：只决定新对话（以及没有单独指定模型的会话）用哪个。
+     * 不再顺手清空当前对话——切换默认模型不应该把正在聊的内容丢掉。
+     */
     fun setCurrentModel(modelId: String) {
         viewModelScope.launch {
-            // 切换模型意味着当前会话结束：先取消正在进行的请求，
-            // 避免旧请求继续往新模型的会话里写内容。
-            generationJob?.cancelAndJoin()
             settingsRepository.setCurrentModel(modelId)
-            // 切换模型后，重置本次会话的临时开关，回到新模型的默认配置，
-            // 避免上一个模型的"MCP 已关闭 / 思考强度=max"被带过去
-            resetChatToggles()
-            clearChat()
+            // 当前会话如果跟着默认模型走，它的能力和参数都变了，临时开关回到新模型的默认值
+            if (_conversationModelId.value == null) {
+                resetChatToggles()
+            }
         }
+    }
+
+    /**
+     * 给当前会话单独指定模型。
+     *
+     * 只影响这条对话，不改变设置页的默认模型；空会话（还没有任何消息）
+     * 只记在内存里，等第一条消息落盘时一起写进会话实体。
+     */
+    fun selectConversationModel(model: LlmModel) {
+        if (isBusy) return
+        if (_conversationModelId.value == model.id) return
+
+        _conversationModelId.value = model.id
+        // 新模型的能力不同（思考 / MCP / 强度档位），临时开关回到它的默认配置
+        resetChatToggles()
+        // 同步已有会话实体，避免下一次落盘用旧模型把它盖回去
+        activeConversation = activeConversation?.copy(
+            modelId = model.id,
+            modelName = model.name
+        )
+        persistActiveConversation()
     }
 
     /** 把聊天页的临时开关恢复为模型的保存配置 */

@@ -197,6 +197,7 @@ private fun ChatWorkspace(
     val effortOptions by viewModel.reasoningEffortOptions.collectAsState()
     val mcpEnabled by viewModel.mcpEnabled.collectAsState()
     val mcpServers by viewModel.mcpServers.collectAsState()
+    val allModels by viewModel.allModels.collectAsState()
     val editingMessageId by viewModel.editingMessageId.collectAsState()
     val editingText by viewModel.editingText.collectAsState()
 
@@ -435,13 +436,13 @@ private fun ChatWorkspace(
     val headerTitle = conversationTitle?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.chat_new_chat_title)
 
-    val idleSubtitle = model.name
-    val subtitle = when (phase) {
+    // 只有生成中才显示状态文案；空闲时副标题位置留给"当前模型 ▾"
+    val statusText = when (phase) {
         ChatPhase.Preparing -> stringResource(R.string.chat_status_preparing)
         ChatPhase.Thinking -> stringResource(R.string.message_thinking_in_progress)
         ChatPhase.Streaming -> stringResource(R.string.chat_status_streaming)
         ChatPhase.Tooling -> stringResource(R.string.chat_status_tooling)
-        ChatPhase.Idle -> idleSubtitle
+        ChatPhase.Idle -> null
     }
 
     // 键盘让位只在这一个地方发生。
@@ -457,8 +458,12 @@ private fun ChatWorkspace(
         Column(modifier = Modifier.fillMaxSize()) {
             ChatHeader(
                 title = headerTitle,
-                subtitle = subtitle,
-                subtitleHighlighted = phase != ChatPhase.Idle,
+                statusText = statusText,
+                modelName = model.name,
+                models = allModels,
+                activeModelId = model.id,
+                modelSwitchEnabled = !isGenerating,
+                onSelectModel = viewModel::selectConversationModel,
                 onOpenDrawer = onOpenDrawer,
                 onNewConversation = viewModel::clearChat,
                 newConversationEnabled = !isGenerating,

@@ -5,7 +5,10 @@ The source code is open-sourced under the MIT License.
 */
 package com.hoeteam.opendroidchat.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -20,6 +23,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +35,7 @@ import com.hoeteam.opendroidchat.data.LlmModel
 /**
  * 模型列表项：使用 M3E 描边卡片，选中时描边高亮。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ModelListItem(
     model: LlmModel,
@@ -79,10 +83,21 @@ fun ModelListItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (isSelected) {
-                    M3EPillLabel(
-                        text = model.provider.displayName,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
+                    // 用 FlowRow 而不是 Row：提供商名字很长时，"默认"标签整体换到下一行，
+                    // 而不是被压成一字一排的圆圈
+                    FlowRow(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        M3EPillLabel(text = model.provider.displayName)
+                        // 默认模型标识：只有被选中的这一项才有
+                        M3EPillLabel(
+                            text = stringResource(R.string.model_list_default_badge),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
             }
 

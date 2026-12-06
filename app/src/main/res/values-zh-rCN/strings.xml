@@ -328,4 +328,9 @@
     <string name="settings_scroll_speed_normal">正常</string>
     <string name="settings_scroll_speed_fast">快速</string>
     <string name="settings_scroll_speed_fastest">极快</string>
+
+    <!-- 会话级模型切换 -->
+    <string name="chat_model_switch">切换模型</string>
+    <string name="model_settings_default_hint">点击选中项设为默认模型。</string>
+    <string name="model_list_default_badge">默认</string>
 </resources>

@@ -39,13 +39,14 @@
 ### 💬 Chat & Models
 
 * Supports Android 6.0 (API level 23) and above
-* Native, beautiful Material 3 Expressive UI with dark mode and a landscape NavigationRail
+* Native, beautiful Material 3 Expressive UI with dark mode and page transitions
 * Built-in OpenAI / Azure OpenAI, Google Gemini (OpenAI-compatible endpoint), DeepSeek, Dashscope (Aliyun Bailian), plus custom OpenAI-compatible API support; all use `/chat/completions` and standard tool calling
 * Streaming (typewriter) and non-streaming output
 * Thinking mode with a visible reasoning process and per-provider reasoning effort
 * **Markdown message rendering** (headings, lists, tables, links, images) with code syntax highlighting and smooth streaming
 * Edit messages, regenerate replies, and copy with one tap
-* Send text or code files as conversation context
+* Attach images, text or code files as context (multi-select, camera capture, tap to preview)
+* Each conversation can pick its own model: the Models page sets the default for new chats, and the chat header switches it anytime
 
 ### 🧰 MCP Tool Calls
 
@@ -57,8 +58,11 @@
 ### 🗂️ Chat History
 
 * Conversations are saved locally and automatically
-* The clock button in the top bar opens a side drawer to browse, continue, or delete conversations
+* The menu button in the top-left corner opens a side drawer to browse, continue, or delete conversations
+* The drawer starts with “New chat”, followed by Model and MCP settings, with Settings pinned at the bottom
 * Continuing a conversation restores the full message context, so you can pick up where you left off
+* Rename a conversation from its ⋮ menu (“Rename”)
+* Import conversations from a DeepSeek export (.zip); re-importing skips conversations that already exist
 * Delete a single conversation or clear all of them; the most recent 100 conversations are kept
 * “Resume last conversation on launch” can be enabled in Settings; by default every launch starts a new chat
 
@@ -76,6 +80,9 @@
 * App language: follow system / Simplified Chinese / Traditional Chinese / English
 * Automatic update checks (via GitHub Releases)
 * Resume last conversation on launch (off by default)
+* Scroll speed: Relaxed / Normal / Fast / Fastest, controlling fling momentum in the chat list
+* Import conversations from a supported provider export (DeepSeek .zip for now)
+* Danger zone (off by default, requires confirmation to enable): allow unencrypted HTTP, remove the upload size limit
 
 > [!NOTE]
 >
@@ -150,7 +157,7 @@ project/
 │  └─ src/main/java/com/hoeteam/opendroidchat/
 │     ├─ data/          # Model config, chat history, encryption and local storage
 │     ├─ network/       # LLM API and MCP clients
-│     ├─ ui/            # Compose UI (screens / components / theme)
+│     ├─ ui/            # Compose UI (chat / screens / components / theme)
 │     ├─ viewmodel/     # Chat and theme state management
 │     └─ MainActivity.kt
 ├─ docs/                # Documentation and localized READMEs
@@ -180,15 +187,16 @@ project/
 
 ### Chatting
 
-* Type a message and send it; tap **+** on the left of the input box to attach a text or code file as context
+* Type a message and send it; tap **+** on the left of the input box to attach images, text or code files (multi-select; images can be captured with the camera and tapped to preview)
+* Tap the model name in the header (with the ▾ hint) to switch the model for this conversation
 * Every message offers edit, regenerate, and copy actions
 * With thinking enabled, expand the block to read the model's reasoning
 
 ### Chat History
 
-1. Tap the clock button in the chat top bar to open the history drawer
+1. Tap the menu button in the top-left corner of the chat screen to open the side drawer
 2. Tap any conversation to continue it; the full message context is restored automatically
-3. Use the delete button on a conversation, or “Clear all” at the bottom, to remove records
+3. Use the delete button on a conversation, rename it from its ⋮ menu, or use “Clear all” at the bottom to remove records
 4. To return to the last conversation automatically on the next launch, enable “Resume last conversation” under “Settings → General”
 
 ### Using MCP Tools
