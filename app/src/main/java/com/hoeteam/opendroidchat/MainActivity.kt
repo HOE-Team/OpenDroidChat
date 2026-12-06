@@ -350,6 +350,20 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
     // 全局导航统一收起抽屉：抽屉是唯一的导航入口，跳转后必须回到内容页
     val closeDrawer: () -> Unit = { scope.launch { drawerState.close() } }
 
+    /**
+     * 安全返回：栈里没有上一层时什么都不做。
+     *
+     * 导航转场期间上一页仍然可点击，而二级页的「返回」和聊天页的「菜单」刚好在同一位置
+     * （左上角）。用户从设置/模型/MCP 返回后立刻点左上角，这一下会落在还没退场的返回键上，
+     * 触发第二次 popBackStack，把聊天页也弹掉 —— NavHost 变成空栈，整屏就空白了。
+     * 这里加一道判断，最坏情况只是"这一下没反应"，不会把页面弹空。
+     */
+    val navigateBack: () -> Unit = {
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        }
+    }
+
     @Composable
     fun Content(modifier: Modifier = Modifier) {
         NavHost(
@@ -373,7 +387,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
             composable(Destinations.MODEL_SETTINGS) {
                 ModelSettingsScreen(
                     viewModel = viewModel,
-                    onBack = { navController.popBackStack() },
+                    onBack = navigateBack,
                     onNavigateToEditModel = { modelId ->
                         navController.navigate("edit_model/$modelId")
                     }
@@ -400,7 +414,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 ModelEditScreen(
                     viewModel = viewModel,
                     modelToEdit = modelToEdit, // 直接传递找到的模型对象
-                    onSave = { navController.popBackStack() }
+                    onSave = navigateBack
                 )
             }
 
@@ -415,14 +429,14 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     onThemeToggle = { themeViewModel.setDarkTheme(it) },
                     onNavigateToAbout = { navController.navigate(Destinations.ABOUT_SCREEN) }, // 导航到 About
                     onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) }, // 导航到 Chat
-                    onBack = { navController.popBackStack() }
+                    onBack = navigateBack
                 )
             }
 
             // 5. 关于程序界面
             composable(Destinations.ABOUT_SCREEN) {
                 AboutScreen(
-                    onBack = { navController.popBackStack() }, // 返回到 SettingsScreen
+                    onBack = navigateBack, // 返回到 SettingsScreen
                     onNavigateToLicense = { navController.navigate(Destinations.LICENSE_SCREEN) }, // 导航到开源许可界面
                     onNavigateToLegal = { navController.navigate(Destinations.LEGAL_SCREEN) } // 导航到法律声明页面
                 )
@@ -431,14 +445,14 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
             // 6. 开源许可界面
             composable(Destinations.LICENSE_SCREEN) {
                 LicenseScreen(
-                    onBack = { navController.popBackStack() } // 返回到 AboutScreen
+                    onBack = navigateBack // 返回到 AboutScreen
                 )
             }
 
             // 7. 法律性和免责声明页面
             composable(Destinations.LEGAL_SCREEN) {
                 LegalScreen(
-                    onBack = { navController.popBackStack() } // 返回到 AboutScreen
+                    onBack = navigateBack // 返回到 AboutScreen
                 )
             }
 
@@ -449,7 +463,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     onNavigateToEditServer = { serverId ->
                         navController.navigate("edit_mcp/$serverId")
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = navigateBack
                 )
             }
 
@@ -473,7 +487,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 McpServerEditScreen(
                     viewModel = viewModel,
                     serverToEdit = serverToEdit,
-                    onSave = { navController.popBackStack() }
+                    onSave = navigateBack
                 )
             }
         }
