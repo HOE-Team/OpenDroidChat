@@ -359,4 +359,11 @@
     <string name="import_failed_title">Import failed</string>
     <string name="import_ok">OK</string>
     <string name="import_pruned_warning">%1$d older conversations were removed to stay under the 100-chat limit.</string>
+
+    <!-- 滑动速度 -->
+    <string name="settings_scroll_speed">Scroll speed</string>
+    <string name="settings_scroll_speed_slow">Slow</string>
+    <string name="settings_scroll_speed_normal">Normal</string>
+    <string name="settings_scroll_speed_fast">Fast</string>
+    <string name="settings_scroll_speed_fastest">Fastest</string>
 </resources>

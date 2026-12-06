@@ -30,6 +30,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -48,8 +49,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -78,6 +81,12 @@ fun SettingsScreen(
 
     // 启动时是否恢复上次对话（默认关闭，即每次启动都是新对话）
     val resumeLastConversation by settingsRepository.resumeLastConversationFlow.collectAsState(initial = false)
+
+    // 聊天列表的惯性甩动速度（dp/s），默认取仓库里的默认值
+    val scrollFlingSpeed by settingsRepository.scrollFlingSpeedFlow.collectAsState(
+        initial = SettingsRepository.DEFAULT_SCROLL_FLING_SPEED
+    )
+    var showScrollSpeedDialog by remember { mutableStateOf(false) }
 
     // 导入对话：选一个受支持的导出包（目前是 DeepSeek 的 .zip）
     val importState by viewModel.importState.collectAsState()
@@ -228,6 +237,83 @@ fun SettingsScreen(
                                 checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
                             )
                         )
+                    }
+                )
+
+                SettingsListItem(
+                    headline = stringResource(R.string.settings_scroll_speed),
+                    subhead = scrollSpeedLabel(scrollFlingSpeed),
+                    icon = Icons.Filled.Speed,
+                    onClick = { showScrollSpeedDialog = true },
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
+
+            // 滑动速度选择
+            if (showScrollSpeedDialog) {
+                AlertDialog(
+                    onDismissRequest = { showScrollSpeedDialog = false },
+                    shape = RoundedCornerShape(24.dp),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings_scroll_speed),
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column {
+                            SettingsRepository.SCROLL_FLING_SPEED_OPTIONS.forEach { option ->
+                                val selected = option == scrollFlingSpeed
+                                val rowInteraction = remember { MutableInteractionSource() }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(
+                                            interactionSource = rowInteraction,
+                                            indication = null
+                                        ) {
+                                            showScrollSpeedDialog = false
+                                            scope.launch {
+                                                settingsRepository.setScrollFlingSpeed(option)
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = scrollSpeedLabel(option),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showScrollSpeedDialog = false }) {
+                            Text(stringResource(R.string.update_dialog_cancel))
+                        }
                     }
                 )
             }
@@ -484,6 +570,17 @@ fun SettingsScreen(
         onDismiss = viewModel::clearImportState
     )
 }
+
+/** 把 dp/s 档位映射成展示文案 */
+@Composable
+private fun scrollSpeedLabel(dpPerSecond: Int): String = stringResource(
+    when (dpPerSecond) {
+        4000 -> R.string.settings_scroll_speed_slow
+        9000 -> R.string.settings_scroll_speed_fast
+        14000 -> R.string.settings_scroll_speed_fastest
+        else -> R.string.settings_scroll_speed_normal
+    }
+)
 
 /** 危险区域里的两个开关 */
 private enum class DangerSetting { InsecureHttp, UnlimitedUpload }

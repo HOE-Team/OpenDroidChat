@@ -359,4 +359,11 @@
     <string name="import_failed_title">匯入失敗</string>
     <string name="import_ok">好的</string>
     <string name="import_pruned_warning">另有 %1$d 個最舊的對話因超過 100 條上限被清除。</string>
+
+    <!-- 滑动速度 -->
+    <string name="settings_scroll_speed">滑動速度</string>
+    <string name="settings_scroll_speed_slow">慢</string>
+    <string name="settings_scroll_speed_normal">正常</string>
+    <string name="settings_scroll_speed_fast">快速</string>
+    <string name="settings_scroll_speed_fastest">極快</string>
 </resources>

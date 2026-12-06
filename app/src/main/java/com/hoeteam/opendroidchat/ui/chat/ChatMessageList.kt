@@ -6,6 +6,9 @@ The source code is open-sourced under the MIT License.
 package com.hoeteam.opendroidchat.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hoeteam.opendroidchat.R
@@ -59,6 +63,7 @@ internal fun ChatMessageList(
     onRegenerate: (Long) -> Unit,
     onCopy: (Message) -> Unit,
     onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit,
+    maxFlingDpPerSecond: Int = com.hoeteam.opendroidchat.data.SettingsRepository.DEFAULT_SCROLL_FLING_SPEED,
     modifier: Modifier = Modifier
 ) {
     // 点击消息体展开操作栏；同一时间只展开一条
@@ -69,10 +74,27 @@ internal fun ChatMessageList(
         it.sender == com.hoeteam.opendroidchat.data.Sender.LLM
     }
 
+    // 惯性甩动限速，速度值来自设置页（默认 1800dp/s）。
+    //
+    // 完全不限速时，一次快甩能走好几屏：中间的 Markdown 回答来不及组合就被甩过去，
+    // 视觉上就是"滑得快的地方没有内容"。这里用 dp/s 表达上限，跟屏幕密度解耦。
+    val maxFlingVelocity = with(LocalDensity.current) { maxFlingDpPerSecond.dp.toPx() }
+    val baseFlingBehavior = ScrollableDefaults.flingBehavior()
+    val cappedFlingBehavior = remember(baseFlingBehavior, maxFlingVelocity) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                val capped = initialVelocity.coerceIn(-maxFlingVelocity, maxFlingVelocity)
+                val scope = this
+                return with(baseFlingBehavior) { scope.performFling(capped) }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = listState,
         reverseLayout = true,
+        flingBehavior = cappedFlingBehavior,
         contentPadding = PaddingValues(
             start = ChatTokens.contentInset,
             end = ChatTokens.contentInset,
@@ -196,3 +218,5 @@ private fun isSameDay(first: Long, second: Long): Boolean {
     return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
         a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
 }
+
+

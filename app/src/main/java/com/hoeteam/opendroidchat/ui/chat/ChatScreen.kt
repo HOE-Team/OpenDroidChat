@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -190,6 +191,7 @@ private fun ChatWorkspace(
     val draft by viewModel.inputText.collectAsState()
     val attachments by viewModel.attachments.collectAsState()
     val unlimitedUpload by viewModel.unlimitedUpload.collectAsState()
+    val scrollFlingSpeed by viewModel.scrollFlingSpeed.collectAsState()
     val thinkingEnabled by viewModel.thinkingEnabled.collectAsState()
     val reasoningEffort by viewModel.reasoningEffort.collectAsState()
     val effortOptions by viewModel.reasoningEffortOptions.collectAsState()
@@ -227,9 +229,33 @@ private fun ChatWorkspace(
         }
     }
 
-    // 用户翻到历史位置时，右下角给一个回到底部的入口
-    val scrolledAway by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 1 }
+    // 用户翻到历史位置时，右下角给一个回到底部的入口。
+    //
+    // 判定必须用"离底距离"而不是"索引 > 1"：
+    // 一条长回答就能占好几屏，在同一item内部滑动时索引一直是 0/1，
+    // 只看索引会导致明明离底部很远、按钮却不出现。
+    //
+    // remember 必须以 listState 为 key —— 切换会话会创建新的 LazyListState，
+    // 不重新派生的话这个状态会一直读旧实例，表现为"按钮要么永不出现、要么永不收起"。
+    val bottomThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val scrolledAway by remember(listState, bottomThresholdPx) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > bottomThresholdPx
+        }
+    }
+
+    // 回到底部：动画可能被流式内容增长或手指触摸打断，
+    // 落到半路就用瞬时滚动补齐，避免按钮一直挂着不收回
+    val jumpToLatest: () -> Unit = {
+        scope.launch {
+            runCatching { listState.animateScrollToItem(0) }
+            if (listState.firstVisibleItemIndex != 0 ||
+                listState.firstVisibleItemScrollOffset != 0
+            ) {
+                runCatching { listState.scrollToItem(0) }
+            }
+        }
     }
 
     val allowImages = model.supportsImageInput
@@ -462,6 +488,7 @@ private fun ChatWorkspace(
                         onRegenerate = viewModel::regenerateMessage,
                         onCopy = { message -> copyMessage(context, message) },
                         onPreviewAttachment = { previewFile = it },
+                        maxFlingDpPerSecond = scrollFlingSpeed,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -469,7 +496,7 @@ private fun ChatWorkspace(
                 // 回到底部：只在真正翻走了才出现，避免常驻遮挡内容
                 JumpToLatestOverlay(
                     visible = scrolledAway && messages.isNotEmpty(),
-                    onClick = { scope.launch { runCatching { listState.animateScrollToItem(0) } } },
+                    onClick = jumpToLatest,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = 12.dp)

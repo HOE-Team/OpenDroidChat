@@ -113,6 +113,14 @@ class ChatViewModel(
     val unlimitedUpload: StateFlow<Boolean> = settingsRepository.unlimitedUploadFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** 聊天列表的惯性甩动速度上限（dp/s），设置页可调 */
+    val scrollFlingSpeed: StateFlow<Int> = settingsRepository.scrollFlingSpeedFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SettingsRepository.DEFAULT_SCROLL_FLING_SPEED
+        )
+
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages.asStateFlow()
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 
 // DataStore 实例 (在 Context 扩展属性中定义)
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -50,6 +51,23 @@ class SettingsRepository private constructor(context: Context) {
     /** 统一的获取入口：优先使用进程级单例 */
     companion object {
         fun get(context: Context): SettingsRepository = SettingsRepositoryProvider.get(context)
+
+        /**
+         * 滑动速度的默认值（dp/s）。
+         *
+         * 档位已经整体上移过两版：现在"正常"档就是最初被嫌慢的那一档的两倍多。
+         */
+        const val DEFAULT_SCROLL_FLING_SPEED = 6000
+
+        /**
+         * 可选档位（dp/s），设置页按这个顺序展示：
+         * 慢 4000 / 正常 6000 / 快速 9000 / 极快 14000。
+         *
+         * 参考：3x 屏上一次普通快甩约 6000–12000px/s（≈2000–4000dp/s），
+         * 所以这里四档都至少不会比系统原生甩动更短；"快速/极快"基本等于不限制，
+         * 只有在极用力的甩动时才会被压一点。
+         */
+        val SCROLL_FLING_SPEED_OPTIONS = listOf(4000, 6000, 9000, 14000)
     }
 
     private val appContext: Context = context.applicationContext
@@ -72,6 +90,8 @@ class SettingsRepository private constructor(context: Context) {
         // 危险区域：默认全部关闭
         val ALLOW_INSECURE_HTTP = booleanPreferencesKey("allow_insecure_http")
         val UNLIMITED_UPLOAD = booleanPreferencesKey("unlimited_upload")
+        // 聊天列表的惯性甩动速度上限（dp/s）
+        val SCROLL_FLING_SPEED = intPreferencesKey("scroll_fling_speed")
     }
 
     private val gson = Gson()
@@ -408,6 +428,26 @@ class SettingsRepository private constructor(context: Context) {
     suspend fun setAllowInsecureHttp(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.ALLOW_INSECURE_HTTP] = enabled
+        }
+    }
+
+    // 22.5 聊天列表的惯性甩动速度上限（dp/s）
+    //
+    // 读取时顺便做一次"档位迁移"：旧版本存过 1200/1800 这类已经不在档位表里的值，
+    // 直接沿用会让选择的显示与实际速度对不上，这里统一回落到默认档。
+    val scrollFlingSpeedFlow: Flow<Int> = dataStore.data.map { preferences ->
+        val stored = preferences[PreferencesKeys.SCROLL_FLING_SPEED]
+        if (stored != null && stored in SCROLL_FLING_SPEED_OPTIONS) {
+            stored
+        } else {
+            DEFAULT_SCROLL_FLING_SPEED
+        }
+    }.distinctUntilChanged()
+
+    suspend fun setScrollFlingSpeed(dpPerSecond: Int) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SCROLL_FLING_SPEED] =
+                dpPerSecond.coerceIn(2000, 20000)
         }
     }
 

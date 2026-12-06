@@ -313,7 +313,7 @@
     <!-- 导入对话 -->
     <string name="settings_section_data">数据</string>
     <string name="settings_import_conversations">导入对话</string>
-    <string name="settings_import_conversations_desc">从受支持的供应商导出包恢复对话（目前支持 DeepSeek 的 .zip）</string>
+    <string name="settings_import_conversations_desc">从受支持的供应商导出包恢复对话（目前仅支持 DeepSeek 的zip格式的导出）</string>
     <string name="import_in_progress_title">正在导入</string>
     <string name="import_in_progress_message">解析导出包并写入本地，请稍候…</string>
     <string name="import_done_title">导入完成</string>
@@ -321,4 +321,11 @@
     <string name="import_failed_title">导入失败</string>
     <string name="import_ok">好的</string>
     <string name="import_pruned_warning">另有 %1$d 个最旧的对话因超出 100 条上限被清理。</string>
+
+    <!-- 滑动速度 -->
+    <string name="settings_scroll_speed">滑动速度</string>
+    <string name="settings_scroll_speed_slow">慢</string>
+    <string name="settings_scroll_speed_normal">正常</string>
+    <string name="settings_scroll_speed_fast">快速</string>
+    <string name="settings_scroll_speed_fastest">极快</string>
 </resources>
