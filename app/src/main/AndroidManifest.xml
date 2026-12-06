@@ -23,6 +23,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenDroidChat"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
         <!--
             adjustResize：应用 targetSdk 36，系统强制 edge-to-edge，窗口既不会为键盘缩小、

@@ -334,4 +334,17 @@
     <string name="history_rename_hint">Enter a new title</string>
     <string name="history_rename_save">Save</string>
     <string name="history_more">More actions</string>
+
+    <!-- 危险区域 -->
+    <string name="settings_danger_zone">Danger zone</string>
+    <string name="settings_allow_insecure_http">Allow insecure HTTP connections</string>
+    <string name="settings_allow_insecure_http_desc">For self-hosted LLM servers without HTTPS. Plaintext traffic can be intercepted or tampered with.</string>
+    <string name="settings_unlimited_upload">Remove the upload size limit</string>
+    <string name="settings_unlimited_upload_desc">Lifts the 10MB per-file cap. Very large files can exhaust memory and crash the app.</string>
+    <string name="danger_confirm_title">Enable this dangerous option?</string>
+    <string name="danger_confirm_message">This weakens your protection. Type "%1$s" to continue.</string>
+    <string name="danger_confirm_phrase">I know what I am doing</string>
+    <string name="danger_confirm_hint">Type the confirmation text</string>
+    <string name="danger_confirm_action">Enable</string>
+    <string name="danger_cancel">Cancel</string>
 </resources>

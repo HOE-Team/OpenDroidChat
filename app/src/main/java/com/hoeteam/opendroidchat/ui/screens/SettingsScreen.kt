@@ -8,6 +8,7 @@ package com.hoeteam.opendroidchat.ui.screens
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,11 +38,14 @@ import androidx.compose.ui.unit.sp
 import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.SettingsRepository
 import com.hoeteam.opendroidchat.data.UpdateManager
+import com.hoeteam.opendroidchat.ui.components.AppTextField
 import com.hoeteam.opendroidchat.network.VersionType
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -69,6 +73,11 @@ fun SettingsScreen(
 
     // 启动时是否恢复上次对话（默认关闭，即每次启动都是新对话）
     val resumeLastConversation by settingsRepository.resumeLastConversationFlow.collectAsState(initial = false)
+
+    // 危险区域开关（默认关闭）
+    val allowInsecureHttp by settingsRepository.allowInsecureHttpFlow.collectAsState(initial = false)
+    val unlimitedUpload by settingsRepository.unlimitedUploadFlow.collectAsState(initial = false)
+    var pendingDangerSetting by remember { mutableStateOf<DangerSetting?>(null) }
 
     // 应用语言
     val appLanguage by settingsRepository.appLanguageFlow.collectAsState(initial = "")
@@ -339,8 +348,198 @@ fun SettingsScreen(
                 )
             }
 
+            // ===== 危险区域 =====
+            DangerZoneSection(
+                allowInsecureHttp = allowInsecureHttp,
+                unlimitedUpload = unlimitedUpload,
+                // 关闭是即时的；开启必须先通过确认弹窗
+                onToggleInsecureHttp = { enabled ->
+                    if (enabled) {
+                        pendingDangerSetting = DangerSetting.InsecureHttp
+                    } else {
+                        scope.launch { settingsRepository.setAllowInsecureHttp(false) }
+                    }
+                },
+                onToggleUnlimitedUpload = { enabled ->
+                    if (enabled) {
+                        pendingDangerSetting = DangerSetting.UnlimitedUpload
+                    } else {
+                        scope.launch { settingsRepository.setUnlimitedUpload(false) }
+                    }
+                }
+            )
+
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+
+    // 开启危险选项前的确认：必须把提示词原样敲一遍
+    pendingDangerSetting?.let { setting ->
+        val requiredPhrase = stringResource(R.string.danger_confirm_phrase)
+        var input by remember(setting) { mutableStateOf("") }
+        val confirmed = input.trim() == requiredPhrase
+
+        AlertDialog(
+            onDismissRequest = { pendingDangerSetting = null },
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = stringResource(R.string.danger_confirm_title),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.danger_confirm_message, requiredPhrase),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = stringResource(R.string.danger_confirm_hint),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            when (setting) {
+                                DangerSetting.InsecureHttp ->
+                                    settingsRepository.setAllowInsecureHttp(true)
+
+                                DangerSetting.UnlimitedUpload ->
+                                    settingsRepository.setUnlimitedUpload(true)
+                            }
+                        }
+                        pendingDangerSetting = null
+                    },
+                    enabled = confirmed
+                ) {
+                    Text(
+                        text = stringResource(R.string.danger_confirm_action),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDangerSetting = null }) {
+                    Text(stringResource(R.string.danger_cancel))
+                }
+            }
+        )
+    }
+}
+
+/** 危险区域里的两个开关 */
+private enum class DangerSetting { InsecureHttp, UnlimitedUpload }
+
+/**
+ * 危险区域：带红色描边的卡片，两个默认关闭的开关。
+ *
+ * 样式对齐"危险操作"的语义：标题、开关都用 error 色，
+ * 让用户在滚动设置页时一眼看出这一块和上面的常规设置不是一回事。
+ */
+@Composable
+private fun DangerZoneSection(
+    allowInsecureHttp: Boolean,
+    unlimitedUpload: Boolean,
+    onToggleInsecureHttp: (Boolean) -> Unit,
+    onToggleUnlimitedUpload: (Boolean) -> Unit
+) {
+    Column(modifier = Modifier.padding(top = 8.dp)) {
+        Text(
+            text = stringResource(R.string.settings_danger_zone),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+        )
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+            )
+        ) {
+            Column {
+                DangerRow(
+                    icon = Icons.Filled.LockOpen,
+                    title = stringResource(R.string.settings_allow_insecure_http),
+                    description = stringResource(R.string.settings_allow_insecure_http_desc),
+                    checked = allowInsecureHttp,
+                    onCheckedChange = onToggleInsecureHttp
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                DangerRow(
+                    icon = Icons.Filled.AttachFile,
+                    title = stringResource(R.string.settings_unlimited_upload),
+                    description = stringResource(R.string.settings_unlimited_upload_desc),
+                    checked = unlimitedUpload,
+                    onCheckedChange = onToggleUnlimitedUpload
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DangerRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onError,
+                checkedTrackColor = MaterialTheme.colorScheme.error
+            )
+        )
     }
 }
 

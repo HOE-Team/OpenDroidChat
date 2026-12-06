@@ -69,6 +69,9 @@ class SettingsRepository private constructor(context: Context) {
         val ACTIVE_CONVERSATION_ID = stringPreferencesKey("active_conversation_id")
         val RESUME_LAST_CONVERSATION = booleanPreferencesKey("resume_last_conversation")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_accepted")
+        // 危险区域：默认全部关闭
+        val ALLOW_INSECURE_HTTP = booleanPreferencesKey("allow_insecure_http")
+        val UNLIMITED_UPLOAD = booleanPreferencesKey("unlimited_upload")
     }
 
     private val gson = Gson()
@@ -392,6 +395,30 @@ class SettingsRepository private constructor(context: Context) {
     suspend fun setLegalAccepted(accepted: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.LEGAL_ACCEPTED] = accepted
+        }
+    }
+
+    // ==================== 危险区域 ====================
+
+    // 22. 是否允许 http:// 明文连接（默认关闭）
+    val allowInsecureHttpFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.ALLOW_INSECURE_HTTP] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setAllowInsecureHttp(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.ALLOW_INSECURE_HTTP] = enabled
+        }
+    }
+
+    // 23. 是否取消上传文件的大小限制（默认关闭）
+    val unlimitedUploadFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.UNLIMITED_UPLOAD] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setUnlimitedUpload(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.UNLIMITED_UPLOAD] = enabled
         }
     }
 }

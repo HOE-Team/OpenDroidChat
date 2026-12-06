@@ -97,6 +97,14 @@ class ChatViewModel(
         initialValue = emptyList()
     )
 
+    // 危险区域的两个开关：默认关闭。
+    // 用 Eagerly 而不是 WhileSubscribed，是因为请求/选文件时要在没有界面订阅的情况下也能读到值。
+    val allowInsecureHttp: StateFlow<Boolean> = settingsRepository.allowInsecureHttpFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val unlimitedUpload: StateFlow<Boolean> = settingsRepository.unlimitedUploadFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages.asStateFlow()
 
@@ -432,6 +440,18 @@ class ChatViewModel(
      */
     private fun launchRequest(baseModel: LlmModel) {
         if (isBusy) return
+
+        // 危险区域默认关闭：http:// 明文地址在未显式开启时直接拒绝，
+        // 避免 API Key 和对话内容无声地走在明文通道上。
+        // （系统层面也需要 usesCleartextTraffic，两者配合才是"默认拒绝、显式放行"）
+        val customUrl = baseModel.customApiUrl?.trim().orEmpty()
+        if (customUrl.startsWith("http://", ignoreCase = true) && !allowInsecureHttp.value) {
+            postError(
+                "该模型使用的是 http:// 明文地址。请前往「设置 → 危险区域」开启「允许非加密的 HTTP 连接」后重试。",
+                canRetry = false
+            )
+            return
+        }
 
         cancelEditing()
         _phase.value = ChatPhase.Preparing

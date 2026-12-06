@@ -77,14 +77,22 @@ fun isCodeFile(fileName: String): Boolean {
     return extension in CODE_EXTENSIONS
 }
 
+/** 默认的单文件上限：10MB。危险区域里可以关掉这个限制。 */
+const val DEFAULT_MAX_UPLOAD_BYTES: Long = 10L * 1024 * 1024
+
 /**
- * 判断文件是否是可读的文本文件（基于文件大小限制）
+ * 判断文件是否可读（基于文件大小上限）。
+ *
+ * [maxBytes] 由调用方决定：默认 10MB，开启「不限制文件上传大小」后传 [Long.MAX_VALUE]。
  */
-fun isTextFile(context: Context, uri: Uri): Boolean {
+fun isTextFile(
+    context: Context,
+    uri: Uri,
+    maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES
+): Boolean {
     return try {
-        val sizeLimit = 10 * 1024 * 1024 // 10MB 限制
         val size = getFileSize(context, uri)
-        size <= sizeLimit
+        size <= maxBytes
     } catch (e: Exception) {
         false
     }
@@ -117,7 +125,12 @@ private fun isImageFile(fileName: String, mimeType: String?): Boolean {
  * 把内容 URI 复制到应用私有目录，避免整份附件内容常驻聊天消息/历史 JSON。
  * 返回落盘路径；超过 10MB 或复制失败返回 null。
  */
-private fun copyUriToAttachment(context: Context, uri: Uri, fileName: String): String? {
+private fun copyUriToAttachment(
+    context: Context,
+    uri: Uri,
+    fileName: String,
+    maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES
+): String? {
     val directory = File(context.filesDir, "attachments").apply { mkdirs() }
     val extension = fileName.substringAfterLast('.', "")
         .takeIf { it.isNotBlank() }
@@ -135,7 +148,7 @@ private fun copyUriToAttachment(context: Context, uri: Uri, fileName: String): S
                     val read = stream.read(buffer)
                     if (read < 0) break
                     total += read
-                    if (total > 10 * 1024 * 1024L) {
+                    if (total > maxBytes) {
                         target.delete()
                         return null
                     }
@@ -272,17 +285,18 @@ private fun getFileSize(context: Context, uri: Uri): Long {
 fun selectFileFromUri(
     context: Context,
     uri: Uri,
-    allowImages: Boolean = false
+    allowImages: Boolean = false,
+    maxBytes: Long = DEFAULT_MAX_UPLOAD_BYTES
 ): SelectedFile? {
     return try {
         val fileName = getFileName(context, uri)
         val mimeType = getMimeType(context, uri, fileName)
         val image = isImageFile(fileName, mimeType)
 
-        if (!isTextFile(context, uri)) return null
+        if (!isTextFile(context, uri, maxBytes)) return null
         if (image && !allowImages) return null
 
-        val localPath = copyUriToAttachment(context, uri, fileName) ?: return null
+        val localPath = copyUriToAttachment(context, uri, fileName, maxBytes) ?: return null
         SelectedFile(
             uri = uri.toString(),
             fileName = fileName,

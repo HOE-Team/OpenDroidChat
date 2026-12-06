@@ -334,4 +334,17 @@
     <string name="history_rename_hint">輸入新的標題</string>
     <string name="history_rename_save">儲存</string>
     <string name="history_more">更多操作</string>
+
+    <!-- 危险区域 -->
+    <string name="settings_danger_zone">危險區域</string>
+    <string name="settings_allow_insecure_http">允許非加密的 HTTP 連線</string>
+    <string name="settings_allow_insecure_http_desc">用於不支援 HTTPS 的自建 LLM 服務。明文傳輸可能被竊聽或竄改，僅在自建服務上使用。</string>
+    <string name="settings_unlimited_upload">不限制檔案上傳大小</string>
+    <string name="settings_unlimited_upload_desc">解除 10MB 的單檔上限。超大檔案可能耗盡記憶體，導致卡頓或崩潰。</string>
+    <string name="danger_confirm_title">開啟危險選項？</string>
+    <string name="danger_confirm_message">此選項會削弱安全防護。確認了解後果後，請輸入「%1$s」以繼續。</string>
+    <string name="danger_confirm_phrase">我知道我在做什麼</string>
+    <string name="danger_confirm_hint">在此輸入確認文字</string>
+    <string name="danger_confirm_action">開啟</string>
+    <string name="danger_cancel">取消</string>
 </resources>

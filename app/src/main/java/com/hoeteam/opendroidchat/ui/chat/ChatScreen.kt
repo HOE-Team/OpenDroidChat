@@ -73,6 +73,7 @@ import com.hoeteam.opendroidchat.data.LlmModel
 import com.hoeteam.opendroidchat.data.McpSegment
 import com.hoeteam.opendroidchat.data.Message
 import com.hoeteam.opendroidchat.data.SelectedFile
+import com.hoeteam.opendroidchat.data.DEFAULT_MAX_UPLOAD_BYTES
 import com.hoeteam.opendroidchat.data.createCameraTarget
 import com.hoeteam.opendroidchat.data.normalizeCapturedImage
 import com.hoeteam.opendroidchat.data.selectFileFromUri
@@ -188,6 +189,7 @@ private fun ChatWorkspace(
     val activeConversationId by viewModel.activeConversationId.collectAsState()
     val draft by viewModel.inputText.collectAsState()
     val attachments by viewModel.attachments.collectAsState()
+    val unlimitedUpload by viewModel.unlimitedUpload.collectAsState()
     val thinkingEnabled by viewModel.thinkingEnabled.collectAsState()
     val reasoningEffort by viewModel.reasoningEffort.collectAsState()
     val effortOptions by viewModel.reasoningEffortOptions.collectAsState()
@@ -238,11 +240,19 @@ private fun ChatWorkspace(
      */
     fun handlePickedFiles(uris: List<android.net.Uri>?, allowImages: Boolean) {
         if (uris.isNullOrEmpty()) return
+        // 危险区域里可以关掉单文件上限；默认仍是 10MB
+        val maxBytes = if (unlimitedUpload) Long.MAX_VALUE else DEFAULT_MAX_UPLOAD_BYTES
         scope.launch {
             val files = withContext(Dispatchers.IO) {
                 uris.mapNotNull { uri ->
-                    runCatching { selectFileFromUri(context, uri, allowImages = allowImages) }
-                        .getOrNull()
+                    runCatching {
+                        selectFileFromUri(
+                            context = context,
+                            uri = uri,
+                            allowImages = allowImages,
+                            maxBytes = maxBytes
+                        )
+                    }.getOrNull()
                 }
             }
             when {
