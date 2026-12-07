@@ -61,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,6 +84,7 @@ import com.hoeteam.opendroidchat.data.supportedTextMimeTypes
 import com.hoeteam.opendroidchat.data.supportsImageInput
 import com.hoeteam.opendroidchat.data.supportsThinking
 import com.hoeteam.opendroidchat.ui.components.EmptyConfigScreen
+import com.hoeteam.opendroidchat.ui.theme.LocalOledDark
 import com.hoeteam.opendroidchat.viewmodel.ChatEvent
 import com.hoeteam.opendroidchat.viewmodel.ChatPhase
 import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
@@ -599,19 +602,28 @@ private fun ChatWorkspace(
 /** 一次最多选择的图片数量（与系统照片选择器的上限保持一致） */
 private const val MAX_IMAGE_ATTACHMENTS = 9
 
-/** 页面底色：顶部一层极淡的主色，向下过渡到 surface，让内容区不显得空 */
+/**
+ * 页面底色：顶部一层极淡的主色，向下过渡到 surface，让内容区不显得空。
+ *
+ * OLED 深色模式下直接给纯黑：这一档的意义就是省电 + 纯黑，不能留淡染。
+ */
 @Composable
 private fun chatBackgroundBrush(): Brush {
     val surface = MaterialTheme.colorScheme.surface
     val tint = MaterialTheme.colorScheme.primary
-    return remember(surface, tint) {
-        Brush.verticalGradient(
-            colors = listOf(
-                tint.copy(alpha = 0.06f),
-                surface,
-                surface
+    val oled = LocalOledDark.current
+    return remember(surface, tint, oled) {
+        if (oled) {
+            SolidColor(Color.Black)
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    tint.copy(alpha = 0.06f),
+                    surface,
+                    surface
+                )
             )
-        )
+        }
     }
 }
 

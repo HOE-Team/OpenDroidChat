@@ -80,7 +80,11 @@ class SettingsRepository private constructor(context: Context) {
     private object PreferencesKeys {
         val MODELS_LIST = stringPreferencesKey("llm_models_list")
         val CURRENT_MODEL_ID = stringPreferencesKey("current_model_id")
+        // 旧版布尔开关：只用于迁移，新代码不再写入
         val DARK_THEME_ENABLED = booleanPreferencesKey("dark_theme_enabled")
+
+        // 新版主题模式：SYSTEM / LIGHT / DARK / OLED_DARK
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val MCP_SERVERS_LIST = stringPreferencesKey("mcp_servers_list")
@@ -183,17 +187,29 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
-    // ==================== 深浅主题设置 ====================
-    
-    // 6. 主题模式 Flow
-    val darkThemeFlow: Flow<Boolean> = dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.DARK_THEME_ENABLED] ?: false
+    // ==================== 主题模式 ====================
+
+    /**
+     * 6. 主题模式 Flow。
+     *
+     * 新的存储键是字符串；没有值时回落到旧的布尔开关做一次迁移：
+     * 从没拨过开关（旧键不存在）→ 跟随系统，拨过开/关 → 深色 / 浅色，
+     * 保证老用户升级后外观不变。
+     */
+    val themeModeFlow: Flow<ThemeMode> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.THEME_MODE]
+            ?.let { stored -> ThemeMode.entries.firstOrNull { it.name == stored } }
+            ?: when (preferences[PreferencesKeys.DARK_THEME_ENABLED]) {
+                true -> ThemeMode.DARK
+                false -> ThemeMode.LIGHT
+                null -> ThemeMode.SYSTEM
+            }
     }.distinctUntilChanged()
 
     // 7. 设置主题模式
-    suspend fun setDarkTheme(isDark: Boolean) {
+    suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { preferences ->
-            preferences[PreferencesKeys.DARK_THEME_ENABLED] = isDark
+            preferences[PreferencesKeys.THEME_MODE] = mode.name
         }
     }
 

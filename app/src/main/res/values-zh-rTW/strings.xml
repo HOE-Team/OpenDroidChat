@@ -376,4 +376,11 @@
     <string name="about_app_tagline">一款為 Android 6+ 設計的開源、輕量級 LLM API 聊天客戶端</string>
     <string name="about_website">網站</string>
     <string name="about_source_code">檢視原始碼</string>
+
+    <!-- 外观模式 -->
+    <string name="settings_theme_mode">主題</string>
+    <string name="theme_mode_system">跟隨系統</string>
+    <string name="theme_mode_light">淺色</string>
+    <string name="theme_mode_dark">深色</string>
+    <string name="theme_mode_oled">OLED 深色</string>
 </resources>

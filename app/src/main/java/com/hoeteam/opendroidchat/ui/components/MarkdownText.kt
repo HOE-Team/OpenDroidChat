@@ -5,12 +5,12 @@ The source code is open-sourced under the MIT License.
 */
 package com.hoeteam.opendroidchat.ui.components
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
@@ -46,7 +46,8 @@ fun MarkdownText(
     baseStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     retainState: Boolean = true
 ) {
-    val isDark = isSystemInDarkTheme()
+    // 用主题底色判断深浅色：用户强制深色/浅色（或 OLED）时，代码高亮也要跟着变
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val markdownState = rememberMarkdownState(
         markdown,
         retainState = retainState

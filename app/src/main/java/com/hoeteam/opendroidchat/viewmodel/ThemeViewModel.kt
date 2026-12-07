@@ -10,38 +10,29 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.hoeteam.opendroidchat.data.SettingsRepository
+import com.hoeteam.opendroidchat.data.ThemeMode
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class ThemeViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
-    
-    // 主题状态 Flow，初始值为 false
-    // 使用 Eagerly 策略，在 ViewModel 创建时立即开始收集，避免切换 tab 后重新加载
-    val darkThemeEnabled: StateFlow<Boolean> = settingsRepository.darkThemeFlow
+
+    /**
+     * 当前外观模式（跟随系统 / 浅色 / 深色 / OLED 深色）。
+     *
+     * 用 Eagerly：Activity 启动时就要拿到值决定窗口配色，不能等到有界面订阅。
+     */
+    val themeMode: StateFlow<ThemeMode> = settingsRepository.themeModeFlow
         .stateIn(
             scope = viewModelScope,
-            started = kotlinx.coroutines.flow.SharingStarted.Eagerly,
-            initialValue = false
+            started = SharingStarted.Eagerly,
+            initialValue = ThemeMode.SYSTEM
         )
 
-    /**
-     * 切换主题
-     * @param isDark 是否使用深色主题
-     */
-    fun setDarkTheme(isDark: Boolean) {
+    fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            settingsRepository.setDarkTheme(isDark)
-        }
-    }
-
-    /**
-     * 切换主题状态（当前状态的反向）
-     */
-    fun toggleTheme() {
-        viewModelScope.launch {
-            val currentState = darkThemeEnabled.value
-            settingsRepository.setDarkTheme(!currentState)
+            settingsRepository.setThemeMode(mode)
         }
     }
 }

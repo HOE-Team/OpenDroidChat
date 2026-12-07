@@ -43,6 +43,7 @@ import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.SettingsRepository
 import com.hoeteam.opendroidchat.data.UpdateManager
 import com.hoeteam.opendroidchat.ui.components.AppTextField
+import com.hoeteam.opendroidchat.data.ThemeMode
 import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
 import com.hoeteam.opendroidchat.network.VersionType
 import kotlinx.coroutines.launch
@@ -63,8 +64,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     viewModel: ChatViewModel,
-    currentDarkTheme: Boolean,
-    onThemeToggle: (Boolean) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToChat: () -> Unit,
     onBack: () -> Unit,
@@ -87,6 +88,7 @@ fun SettingsScreen(
         initial = SettingsRepository.DEFAULT_SCROLL_FLING_SPEED
     )
     var showScrollSpeedDialog by remember { mutableStateOf(false) }
+    var showThemeModeDialog by remember { mutableStateOf(false) }
 
     // 导入对话：选一个受支持的导出包（目前是 DeepSeek 的 .zip）
     val importState by viewModel.importState.collectAsState()
@@ -205,17 +207,15 @@ fun SettingsScreen(
                 dividerVisible = true
             ) {
                 SettingsListItem(
-                    headline = stringResource(R.string.settings_dark_mode),
-                    subhead = stringResource(R.string.settings_dark_mode_desc),
+                    headline = stringResource(R.string.settings_theme_mode),
+                    subhead = themeModeLabel(themeMode),
                     icon = Icons.Filled.DarkMode,
+                    onClick = { showThemeModeDialog = true },
                     trailing = {
-                        Switch(
-                            checked = currentDarkTheme,
-                            onCheckedChange = onThemeToggle,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
-                            )
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 )
@@ -251,6 +251,67 @@ fun SettingsScreen(
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                )
+            }
+
+            // 外观模式选择
+            if (showThemeModeDialog) {
+                AlertDialog(
+                    onDismissRequest = { showThemeModeDialog = false },
+                    shape = RoundedCornerShape(24.dp),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings_theme_mode),
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column {
+                            THEME_MODE_OPTIONS.forEach { option ->
+                                val selected = option == themeMode
+                                val rowInteraction = remember { MutableInteractionSource() }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(
+                                            interactionSource = rowInteraction,
+                                            indication = null
+                                        ) {
+                                            showThemeModeDialog = false
+                                            onThemeModeChange(option)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = themeModeLabel(option),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showThemeModeDialog = false }) {
+                            Text(stringResource(R.string.update_dialog_cancel))
+                        }
                     }
                 )
             }
@@ -570,6 +631,25 @@ fun SettingsScreen(
         onDismiss = viewModel::clearImportState
     )
 }
+
+/** 外观模式的展示顺序 */
+private val THEME_MODE_OPTIONS = listOf(
+    ThemeMode.SYSTEM,
+    ThemeMode.LIGHT,
+    ThemeMode.DARK,
+    ThemeMode.OLED_DARK
+)
+
+/** 外观模式的展示文案 */
+@Composable
+private fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.theme_mode_system
+        ThemeMode.LIGHT -> R.string.theme_mode_light
+        ThemeMode.DARK -> R.string.theme_mode_dark
+        ThemeMode.OLED_DARK -> R.string.theme_mode_oled
+    }
+)
 
 /** 把 dp/s 档位映射成展示文案 */
 @Composable

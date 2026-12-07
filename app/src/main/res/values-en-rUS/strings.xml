@@ -376,4 +376,11 @@
     <string name="about_app_tagline">An open-source, lightweight LLM API chat client for Android 6+</string>
     <string name="about_website">Website</string>
     <string name="about_source_code">View source</string>
+
+    <!-- 外观模式 -->
+    <string name="settings_theme_mode">Theme</string>
+    <string name="theme_mode_system">Follow system</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_mode_oled">OLED dark</string>
 </resources>

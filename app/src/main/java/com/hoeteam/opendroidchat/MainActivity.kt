@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -64,6 +65,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import androidx.compose.ui.platform.LocalConfiguration
 import com.hoeteam.opendroidchat.data.SettingsRepository
+import com.hoeteam.opendroidchat.data.ThemeMode
 import com.hoeteam.opendroidchat.data.UpdateManager
 import com.hoeteam.opendroidchat.data.dataStore
 import com.hoeteam.opendroidchat.network.LlmApiService
@@ -109,15 +111,21 @@ class MainActivity : AppCompatActivity() {
         setContent {
             // 初始化主题 ViewModel
             val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModelFactory(this@MainActivity))
-            val isDarkTheme by themeViewModel.darkThemeEnabled.collectAsState()
+            val themeMode by themeViewModel.themeMode.collectAsState()
+            // 跟随系统时由系统深浅色决定，其余模式由用户选择决定
+            val systemDark = isSystemInDarkTheme()
+            val isDarkTheme = themeMode.forcesDark ?: systemDark
 
             // 更新检查状态
             var updateCheckResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
             var showUpdateDialog by remember { mutableStateOf(false) }
             val updateManager = remember { UpdateManager(this@MainActivity) }
 
-            // 根据存储的主题设置来应用主题
-            OpenDroidChatTheme(darkTheme = isDarkTheme) {
+            // 根据存储的主题设置来应用主题（OLED 模式额外把背景压成纯黑）
+            OpenDroidChatTheme(
+                darkTheme = isDarkTheme,
+                oledDark = themeMode == ThemeMode.OLED_DARK
+            ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     MainNavigation(themeViewModel)
 
@@ -458,13 +466,13 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
 
             // 4. 应用程序设置界面
             composable(Destinations.SETTINGS_SCREEN) {
-                val isDarkTheme by themeViewModel.darkThemeEnabled.collectAsState()
+                val settingsThemeMode by themeViewModel.themeMode.collectAsState()
 
                 SettingsScreen(
                     viewModel = viewModel,
-                    // 传入主题状态和切换回调
-                    currentDarkTheme = isDarkTheme,
-                    onThemeToggle = { themeViewModel.setDarkTheme(it) },
+                    // 外观模式：跟随系统 / 浅色 / 深色 / OLED 深色
+                    themeMode = settingsThemeMode,
+                    onThemeModeChange = { themeViewModel.setThemeMode(it) },
                     onNavigateToAbout = { navController.navigate(Destinations.ABOUT_SCREEN) }, // 导航到 About
                     onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) }, // 导航到 Chat
                     onBack = navigateBack
