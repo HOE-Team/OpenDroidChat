@@ -1043,6 +1043,8 @@ class ChatViewModel(
         viewModelScope.launch {
             // 先把历史列表读进内存，之后展开抽屉时无需再等待磁盘
             conversationRepository.refresh()
+            // 顺手回收老版本遗留的孤儿附件（旧版删除会话只删了 JSON）
+            conversationRepository.gcOrphanAttachments()
 
             if (!settingsRepository.resumeLastConversationFlow.first()) return@launch
 

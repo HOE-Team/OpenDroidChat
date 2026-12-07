@@ -34,9 +34,23 @@ import java.util.UUID
  * 而不是像 DataStore 单键那样每次都重写全部历史；索引单独存放则让
  * 列表页不必解析所有会话的消息体。
  */
-class ConversationRepository(context: Context) {
+class ConversationRepository private constructor(
+    private val directory: File,
+    /** 附件目录；会话被删除时，只被它引用的附件也要一起清掉 */
+    private val attachmentsDirectory: File
+) {
 
-    private val directory = File(context.applicationContext.filesDir, DIRECTORY_NAME)
+    constructor(context: Context) : this(
+        File(context.applicationContext.filesDir, DIRECTORY_NAME),
+        File(context.applicationContext.filesDir, ATTACHMENTS_DIRECTORY_NAME)
+    )
+
+    /** 仅供单元测试：用临时目录构造，附件目录取同级目录下的 attachments/ */
+    internal constructor(directory: File) : this(
+        directory,
+        File(directory.parentFile ?: directory, ATTACHMENTS_DIRECTORY_NAME)
+    )
+
     private val indexFile = File(directory, INDEX_FILE_NAME)
 
     private val gson: Gson = GsonBuilder()
@@ -100,20 +114,31 @@ class ConversationRepository(context: Context) {
      */
     fun exists(conversationId: String): Boolean = conversationFile(conversationId).exists()
 
-    /** 删除单个会话 */
+    /**
+     * 删除单个会话。
+     *
+     * 除了会话正文，还要把它引用的附件一并删掉：附件是单独落在 files/attachments/ 里的，
+     * 只删 JSON 会让图片/文件永久留在本地，用户只能靠「清除应用数据」回收空间。
+     */
     suspend fun delete(conversationId: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadIndexLocked()
-            conversationFile(conversationId).delete()
+            val file = conversationFile(conversationId)
+            // 先读出内容拿到附件路径，再删文件；解析失败时退化成"只删 JSON"
+            val removed = runCatching { readConversation(file) }.getOrNull()
+            file.delete()
+            if (removed != null) deleteAttachmentsLocked(listOf(removed))
             writeIndexLocked(_conversations.value.filterNot { it.id == conversationId })
         }
     }
 
-    /** 清空全部历史对话 */
+    /** 清空全部历史对话（连同全部附件） */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureDirectory()
             directory.listFiles()?.forEach { it.delete() }
+            // 会话全没了，附件也不再有引用方
+            attachmentsDirectory.listFiles()?.forEach { it.delete() }
             indexLoaded = true
             publish(emptyList())
         }
@@ -161,7 +186,7 @@ class ConversationRepository(context: Context) {
      */
     private fun externalizeAttachments(conversation: Conversation): Pair<Conversation, Boolean> {
         var changed = false
-        val attachments = File(directory.parentFile ?: directory, "attachments").apply { mkdirs() }
+        val attachments = attachmentsDirectory.apply { mkdirs() }
 
         // 单条附件的外置逻辑；不需要迁移时返回 null
         fun externalize(selected: SelectedFile): SelectedFile? {
@@ -234,8 +259,70 @@ class ConversationRepository(context: Context) {
     /** 超出上限时删除最旧的会话，避免历史记录无限增长 */
     private fun pruneLocked(summaries: List<ConversationSummary>): List<ConversationSummary> {
         if (summaries.size <= MAX_CONVERSATIONS) return summaries
-        summaries.drop(MAX_CONVERSATIONS).forEach { conversationFile(it.id).delete() }
+        val dropped = summaries.drop(MAX_CONVERSATIONS)
+        // 先把内容读出来：文件删掉之后就拿不到附件路径了
+        val droppedConversations = dropped.mapNotNull { readConversation(conversationFile(it.id)) }
+        dropped.forEach { conversationFile(it.id).delete() }
+        if (droppedConversations.isNotEmpty()) deleteAttachmentsLocked(droppedConversations)
         return summaries.take(MAX_CONVERSATIONS)
+    }
+
+    /**
+     * 清理孤儿附件：删掉 files/attachments/ 里没有任何会话引用的文件。
+     *
+     * 老版本删除会话时只删 JSON、不删附件，这些文件会一直占着空间；
+     * 冷启动时跑一次即可回收，正常情况下几乎瞬间完成（没有孤儿时只做一次扫描）。
+     */
+    suspend fun gcOrphanAttachments() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadIndexLocked()
+            val files = attachmentsDirectory.listFiles() ?: return@withLock
+            if (files.isEmpty()) return@withLock
+            val referenced = collectReferencedAttachmentNamesLocked()
+            files.forEach { file ->
+                if (file.name !in referenced) runCatching { file.delete() }
+            }
+        }
+    }
+
+    /**
+     * 删除这些会话引用、且已经没有任何会话再引用的附件文件。
+     *
+     * 调用时机：会话文件已经从磁盘上删掉之后（这样扫描"剩余引用"时不会把自己算进去）。
+     */
+    private fun deleteAttachmentsLocked(removed: List<Conversation>) {
+        val candidates = removed
+            .flatMap { it.messages }
+            .flatMap { it.attachments }
+            .mapNotNull { it.localPath?.takeIf(String::isNotBlank) }
+            .toSet()
+        if (candidates.isEmpty()) return
+
+        val stillReferenced = collectReferencedAttachmentNamesLocked()
+        candidates.forEach { path ->
+            if (File(path).name !in stillReferenced) {
+                runCatching { File(path).delete() }
+            }
+        }
+    }
+
+    /**
+     * 扫描剩余会话文件，收集仍被引用的附件文件名。
+     *
+     * 用正则直接抓 JSON 里的 localPath，不做完整反序列化——删除是低频操作，
+     * 但历史会话可能有上百个、每个几十 KB，解析成本没必要。
+     */
+    private fun collectReferencedAttachmentNamesLocked(): Set<String> {
+        val names = HashSet<String>()
+        directory.listFiles()?.forEach { file ->
+            if (!file.name.endsWith(FILE_SUFFIX) || file.name == INDEX_FILE_NAME) return@forEach
+            runCatching {
+                LOCAL_PATH_REGEX.findAll(file.readText()).forEach { match ->
+                    names += File(match.groupValues[1]).name
+                }
+            }
+        }
+        return names
     }
 
     private fun conversationFile(conversationId: String) = File(directory, conversationId + FILE_SUFFIX)
@@ -268,5 +355,11 @@ class ConversationRepository(context: Context) {
 
         /** 最多保留的会话数量，超出后自动淘汰最旧的 */
         const val MAX_CONVERSATIONS = 100
+
+        /** 附件目录名：files/attachments/ */
+        const val ATTACHMENTS_DIRECTORY_NAME = "attachments"
+
+        /** 从会话 JSON 里直接抓附件路径 */
+        private val LOCAL_PATH_REGEX = Regex("\"localPath\"\\s*:\\s*\"([^\"]+)\"")
     }
 }
