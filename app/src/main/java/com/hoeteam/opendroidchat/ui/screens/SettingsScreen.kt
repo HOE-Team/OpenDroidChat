@@ -38,7 +38,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hoeteam.opendroidchat.R
@@ -748,14 +751,27 @@ fun SettingsScreen(
             text = {
                 Column {
                     Text(
-                        text = stringResource(R.string.danger_confirm_message, requiredPhrase),
+                        text = stringResource(R.string.danger_confirm_message),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = buildAnnotatedString {
+                            append(stringResource(R.string.danger_confirm_phrase_label))
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                append("「")
+                                append(requiredPhrase)
+                                append("」")
+                            }
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     AppTextField(
                         value = input,
                         onValueChange = { input = it },
-                        placeholder = stringResource(R.string.danger_confirm_hint),
+                        // 提示语直接用"要输入的那句话"：用户照抄就行，不必读懂说明
+                        placeholder = requiredPhrase,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -785,7 +801,12 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.danger_confirm_action),
-                        color = MaterialTheme.colorScheme.error,
+                        // 未输入 / 输错时用禁用色：显式指定的颜色不会跟随 TextButton 的 enabled 一起变暗
+                        color = if (confirmed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
                         fontWeight = FontWeight.Bold
                     )
                 }

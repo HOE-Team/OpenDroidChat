@@ -342,9 +342,9 @@
     <string name="settings_unlimited_upload">Remove the upload size limit</string>
     <string name="settings_unlimited_upload_desc">Lifts the 10MB per-file cap. Very large files can exhaust memory and crash the app.</string>
     <string name="danger_confirm_title">Enable this dangerous option?</string>
-    <string name="danger_confirm_message">This weakens your protection. Type "%1$s" to continue.</string>
+    <string name="danger_confirm_message">This option may cause instability or weaken security protections. If you understand and accept the possible consequences, continue by typing the text below.</string>
     <string name="danger_confirm_phrase">I know what I am doing</string>
-    <string name="danger_confirm_hint">Type the confirmation text</string>
+    <string name="danger_confirm_phrase_label">To confirm, type:</string>
     <string name="danger_confirm_action">Enable</string>
     <string name="danger_cancel">Cancel</string>
 
@@ -397,4 +397,6 @@
     <string name="settings_large_context_budget_desc">Raises the budget cap from 2M to 20M characters. Only needed for very large windows</string>
     <string name="context_budget_hint">K = thousand, M = million characters; at least 1K</string>
     <string name="context_budget_hint_limit">Exceeds the current cap of %1$s. Enable “Allow a larger context budget” in the danger zone to go higher</string>
+    <string name="chat_summary_collapse">Collapse</string>
+    <string name="chat_summary_entry">Summarized conversation</string>
 </resources>

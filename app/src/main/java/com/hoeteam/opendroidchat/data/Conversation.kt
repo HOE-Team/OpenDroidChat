@@ -35,7 +35,14 @@ data class Conversation(
      */
     val contextSummary: String? = null,
     /** 摘要已经覆盖到哪条消息（消息 id），之后的还没归纳 */
-    val summaryUpToMessageId: Long? = null
+    val summaryUpToMessageId: Long? = null,
+    /**
+     * 摘要提示条是否已被收起。
+     *
+     * 原则：每个会话只在摘要首次出现时展示一次提示条，
+     * 用户收起（或退出后重新进入）之后就不再显示，改由顶栏的图标入口代表。
+     */
+    val summaryBannerCollapsed: Boolean = false
 ) {
     /**
      * 历史列表只需要标题、时间和预览。

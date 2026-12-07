@@ -342,9 +342,9 @@
     <string name="settings_unlimited_upload">不限制檔案上傳大小</string>
     <string name="settings_unlimited_upload_desc">解除 10MB 的單檔上限。超大檔案可能耗盡記憶體，導致卡頓或崩潰。</string>
     <string name="danger_confirm_title">開啟危險選項？</string>
-    <string name="danger_confirm_message">此選項會削弱安全防護。確認了解後果後，請輸入「%1$s」以繼續。</string>
+    <string name="danger_confirm_message">此選項可能會導致不穩定或削弱安全防護，如您確認您了解並接受開啟後可能會產生的後果，請在下方輸入文字後繼續</string>
     <string name="danger_confirm_phrase">我知道我在做什麼</string>
-    <string name="danger_confirm_hint">在此輸入確認文字</string>
+    <string name="danger_confirm_phrase_label">確認開啟請輸入：</string>
     <string name="danger_confirm_action">開啟</string>
     <string name="danger_cancel">取消</string>
 
@@ -397,4 +397,6 @@
     <string name="settings_large_context_budget_desc">把預算上限從 2M 字元放寬到 20M。只有超大視窗模型才需要</string>
     <string name="context_budget_hint">K = 千字元，M = 百萬字元；留空或 0 無效，至少 1K</string>
     <string name="context_budget_hint_limit">超出目前上限 %1$s。需要更大請到「危險區域」開啟「允許更大的上下文預算」</string>
+    <string name="chat_summary_collapse">收合</string>
+    <string name="chat_summary_entry">已摘要的對話</string>
 </resources>

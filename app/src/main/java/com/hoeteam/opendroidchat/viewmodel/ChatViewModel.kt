@@ -166,6 +166,10 @@ class ChatViewModel(
     private val _contextSummary = MutableStateFlow<String?>(null)
     val contextSummary: StateFlow<String?> = _contextSummary.asStateFlow()
 
+    /** 摘要提示条是否已被收起（收起后改由顶栏图标入口代表） */
+    private val _summaryBannerCollapsed = MutableStateFlow(false)
+    val summaryBannerCollapsed: StateFlow<Boolean> = _summaryBannerCollapsed.asStateFlow()
+
     /** 摘要已经覆盖到哪条消息 */
     private var summaryUpToMessageId: Long? = null
 
@@ -1123,7 +1127,20 @@ class ChatViewModel(
         }
     }
 
-    // ------------------- 上下文摘要与用量 -------------------
+    // ------------------- 上下文摘要 -------------------
+
+    /**
+     * 收起摘要提示条。
+     *
+     * 每个会话只在摘要刚出现时展示一次；收起后（以及重新进入会话后）
+     * 都改由顶栏的「已摘要」图标入口查看。
+     */
+    fun collapseSummaryBanner() {
+        if (_summaryBannerCollapsed.value) return
+        _summaryBannerCollapsed.value = true
+        activeConversation = activeConversation?.copy(summaryBannerCollapsed = true)
+        persistActiveConversation()
+    }
 
     /**
      * 异步触发一次滚动摘要（不阻塞发送流程）。
@@ -1161,6 +1178,11 @@ class ChatViewModel(
         val model = activeModel ?: return
         val summary = summarizer.summarize(model, _contextSummary.value, pending)
 
+        // 首次产生摘要时把提示条重新展开，让用户知道发生了什么；
+        // 之后（收起或重进会话）就不再打扰
+        if (_contextSummary.value.isNullOrBlank()) {
+            _summaryBannerCollapsed.value = false
+        }
         _contextSummary.value = summary
         summaryUpToMessageId = pending.last().id
         activeConversation = activeConversation?.copy(
@@ -1297,7 +1319,8 @@ class ChatViewModel(
             modelName = current?.name ?: previous?.modelName,
             messages = snapshot,
             contextSummary = _contextSummary.value,
-            summaryUpToMessageId = summaryUpToMessageId
+            summaryUpToMessageId = summaryUpToMessageId,
+            summaryBannerCollapsed = _summaryBannerCollapsed.value
         )
 
         activeConversation = conversation
@@ -1342,6 +1365,10 @@ class ChatViewModel(
         // 恢复摘要与用量：摘要会被拼到请求最前面
         _contextSummary.value = conversation.contextSummary
         summaryUpToMessageId = conversation.summaryUpToMessageId
+        // 原则上每个会话只在摘要刚生成时提示一次：
+        // 重新进入时，只要已经有摘要，就直接用顶栏图标代表，不再弹提示条
+        _summaryBannerCollapsed.value = conversation.summaryBannerCollapsed ||
+            !conversation.contextSummary.isNullOrBlank()
         lastMessageId = maxOf(lastMessageId, restoredMessages.maxOfOrNull { it.id } ?: 0L)
         _inputText.value = ""
         discardDraftAttachments(deleteFiles = true)
@@ -1360,6 +1387,7 @@ class ChatViewModel(
         _phase.value = ChatPhase.Idle
         _messages.value = emptyList()
         _contextSummary.value = null
+        _summaryBannerCollapsed.value = false
         summaryUpToMessageId = null
         cancelEditing()
         _inputText.value = ""

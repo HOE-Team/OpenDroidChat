@@ -44,10 +44,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -212,6 +214,7 @@ private fun ChatWorkspace(
     val mcpServers by viewModel.mcpServers.collectAsState()
     val allModels by viewModel.allModels.collectAsState()
     val contextSummary by viewModel.contextSummary.collectAsState()
+    val summaryBannerCollapsed by viewModel.summaryBannerCollapsed.collectAsState()
     var showSummaryDialog by remember { mutableStateOf(false) }
     val editingMessageId by viewModel.editingMessageId.collectAsState()
     val editingText by viewModel.editingText.collectAsState()
@@ -471,6 +474,7 @@ private fun ChatWorkspace(
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            val hasSummary = !contextSummary.isNullOrBlank()
             ChatHeader(
                 title = headerTitle,
                 statusText = statusText,
@@ -482,13 +486,17 @@ private fun ChatWorkspace(
                 onOpenDrawer = onOpenDrawer,
                 onNewConversation = viewModel::clearChat,
                 newConversationEnabled = !isGenerating,
-                scrolled = scrolledAway
+                scrolled = scrolledAway,
+                // 提示条收起后，改由顶栏（新对话按钮左侧）的图标代表这段摘要
+                summaryEntryVisible = hasSummary && summaryBannerCollapsed,
+                onOpenSummary = { showSummaryDialog = true }
             )
 
-            // 较早的对话已经归纳成摘要时，给一条可点开的提示
-            if (!contextSummary.isNullOrBlank()) {
+            // 每个会话只在摘要首次出现时展示一次提示条
+            if (hasSummary && !summaryBannerCollapsed) {
                 SummaryBanner(
                     onClick = { showSummaryDialog = true },
+                    onCollapse = viewModel::collapseSummaryBanner,
                     modifier = Modifier.padding(
                         start = ChatTokens.chromeInset,
                         end = ChatTokens.chromeInset,
@@ -654,34 +662,62 @@ private fun ChatWorkspace(
 /** 一次最多选择的图片数量（与系统照片选择器的上限保持一致） */
 private const val MAX_IMAGE_ATTACHMENTS = 9
 
-/** 摘要提示条：点开可以查看摘要正文 */
+/**
+ * 摘要提示条：点正文查看摘要，右侧「收起」把它折叠成顶栏图标。
+ *
+ * 用 Row + 两个独立的可点区域，而不是整体 Surface(onClick)，
+ * 否则点"收起"会同时触发"查看摘要"。
+ */
 @Composable
-private fun SummaryBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SummaryBanner(
+    onClick: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-        onClick = onClick
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Filled.Summarize,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                text = stringResource(R.string.chat_summary_banner),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Summarize,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.chat_summary_banner),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onCollapse, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.chat_summary_collapse),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
         }
     }
 }

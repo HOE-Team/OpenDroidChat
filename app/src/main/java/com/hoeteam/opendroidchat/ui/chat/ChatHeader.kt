@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,7 +68,10 @@ internal fun ChatHeader(
     onNewConversation: () -> Unit,
     newConversationEnabled: Boolean,
     scrolled: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 摘要提示条收起后，在「新对话」左边显示一个入口 */
+    summaryEntryVisible: Boolean = false,
+    onOpenSummary: () -> Unit = {}
 ) {
     val dividerAlpha by animateFloatAsState(
         targetValue = if (scrolled) 1f else 0f,
@@ -127,6 +131,21 @@ internal fun ChatHeader(
             }
 
             Spacer(Modifier.width(4.dp))
+
+            // 摘要入口：提示条收起后，用它代表"这条会话有较早内容被归纳"
+            if (summaryEntryVisible) {
+                IconButton(
+                    onClick = onOpenSummary,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FolderZip,
+                        contentDescription = stringResource(R.string.chat_summary_entry),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             IconButton(
                 onClick = onNewConversation,
