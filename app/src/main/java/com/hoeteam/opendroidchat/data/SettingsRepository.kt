@@ -68,6 +68,18 @@ class SettingsRepository private constructor(context: Context) {
          * 只有在极用力的甩动时才会被压一点。
          */
         val SCROLL_FLING_SPEED_OPTIONS = listOf(4000, 6000, 9000, 14000)
+
+        /** 上下文预算默认值（字符）；与 ContextWindow 的默认预算保持一致 */
+        const val DEFAULT_CONTEXT_BUDGET = 24_000
+
+        /** 上下文预算的常规上限（字符）：2M（= 2048K） */
+        const val MAX_CONTEXT_BUDGET_CHARS = 2_048_000
+
+        /** 危险区域开启"更大预算"后的上限（字符） */
+        const val MAX_CONTEXT_BUDGET_CHARS_LARGE = 20_000_000
+
+        /** 上下文预算下限（字符）：输入框不允许空值，至少 1K */
+        const val MIN_CONTEXT_BUDGET_CHARS = 1_000
     }
 
     private val appContext: Context = context.applicationContext
@@ -85,6 +97,20 @@ class SettingsRepository private constructor(context: Context) {
 
         // 新版主题模式：SYSTEM / LIGHT / DARK / OLED_DARK
         val THEME_MODE = stringPreferencesKey("theme_mode")
+
+
+
+        // 单次请求的上下文字符预算；是否启用由下面的开关决定
+        val CONTEXT_BUDGET = intPreferencesKey("context_budget")
+
+        // 旧的启用开关（迁移用）：现在换成危险区域里的"不启用"
+        val CONTEXT_BUDGET_ENABLED = booleanPreferencesKey("context_budget_enabled")
+
+        // 危险区域：不启用上下文预算（默认关闭 = 预算启用）
+        val CONTEXT_BUDGET_DISABLED = booleanPreferencesKey("context_budget_disabled")
+
+        // 危险区域：允许更大的上下文预算（默认关闭）
+        val CONTEXT_BUDGET_LARGE = booleanPreferencesKey("context_budget_large")
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val MCP_SERVERS_LIST = stringPreferencesKey("mcp_servers_list")
@@ -184,6 +210,63 @@ class SettingsRepository private constructor(context: Context) {
     suspend fun setCurrentModel(modelId: String) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.CURRENT_MODEL_ID] = modelId
+        }
+    }
+
+    // ==================== 上下文预算 ====================
+
+    /**
+     * 单次请求携带的历史字符预算。
+     *
+     * 老版本用 0 表示"不限制"，现在改成独立的开关，这里把 0 迁移成默认值，
+     * 避免升级后预算直接变成 0 而被当成"极小预算"。
+     */
+    val contextBudgetFlow: Flow<Int> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.CONTEXT_BUDGET]
+            ?.takeIf { it > 0 }
+            ?: DEFAULT_CONTEXT_BUDGET
+    }.distinctUntilChanged()
+
+    /** 危险区域：是否"不启用上下文预算"（默认关闭） */
+    val contextBudgetDisabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.CONTEXT_BUDGET_DISABLED]
+            ?: (preferences[PreferencesKeys.CONTEXT_BUDGET_ENABLED] == false)
+    }.distinctUntilChanged()
+
+    /** 是否启用上下文预算（= 没有开启"不启用"） */
+    val contextBudgetEnabledFlow: Flow<Boolean> = contextBudgetDisabledFlow
+        .map { !it }
+        .distinctUntilChanged()
+
+    /** 危险区域：是否允许更大（超过 2M 字符）的预算 */
+    val contextBudgetLargeFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.CONTEXT_BUDGET_LARGE] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setContextBudget(chars: Int) {
+        dataStore.edit { preferences ->
+            val large = preferences[PreferencesKeys.CONTEXT_BUDGET_LARGE] ?: false
+            val max = if (large) MAX_CONTEXT_BUDGET_CHARS_LARGE else MAX_CONTEXT_BUDGET_CHARS
+            preferences[PreferencesKeys.CONTEXT_BUDGET] = chars.coerceIn(MIN_CONTEXT_BUDGET_CHARS, max)
+        }
+    }
+
+    suspend fun setContextBudgetDisabled(disabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CONTEXT_BUDGET_DISABLED] = disabled
+        }
+    }
+
+    suspend fun setContextBudgetLarge(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CONTEXT_BUDGET_LARGE] = enabled
+            // 关掉"更大的预算"时，把已存的超限值收回到常规上限，避免留着一个用不了的值
+            if (!enabled) {
+                val current = preferences[PreferencesKeys.CONTEXT_BUDGET] ?: DEFAULT_CONTEXT_BUDGET
+                if (current > MAX_CONTEXT_BUDGET_CHARS) {
+                    preferences[PreferencesKeys.CONTEXT_BUDGET] = MAX_CONTEXT_BUDGET_CHARS
+                }
+            }
         }
     }
 

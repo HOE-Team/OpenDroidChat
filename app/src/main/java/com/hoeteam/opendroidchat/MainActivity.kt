@@ -568,6 +568,12 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 onRenameConversation = { summary, title ->
                     viewModel.renameConversation(summary.id, title)
                 },
+                onSummarizeAndStartNewChat = {
+                    if (!isGenerating) {
+                        viewModel.summarizeAndStartNewChat()
+                        scope.launch { drawerState.close() }
+                    }
+                },
                 onClearAllConversations = { viewModel.deleteAllConversations() },
                 onOpenModels = {
                     navigateToRootScreen(Destinations.MODEL_SETTINGS)

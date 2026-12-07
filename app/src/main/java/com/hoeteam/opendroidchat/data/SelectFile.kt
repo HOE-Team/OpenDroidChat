@@ -175,14 +175,21 @@ fun createCameraTarget(context: Context): File {
     return File(directory, "IMG_$stamp.jpg")
 }
 
+/** 附件图片统一压到这个长边以内：视觉模型按分辨率计费，原图越大会越贵 */
+const val MAX_ATTACHMENT_IMAGE_SIDE: Int = 1568
+
 /**
- * 把相机拍出来的照片转正，并把长边限制在 [maxSide] 以内。
+ * 把图片转正并把长边限制在 [maxSide] 以内。
  *
  * 相机的原始 JPEG 通常只用 EXIF 标记方向，像素并没有旋转：
  * 不处理的话预览会歪、发给模型的数据也可能被理解成横躺的图。
- * 顺便降采样一次，避免 48MP 照片转成 base64 后把请求撑爆。
+ * 相册里的照片同样是原图直出（可能有 4000–8000px），
+ * 降采样一次能省掉大量视觉 token，也避免 base64 把请求撑爆。
+ *
+ * 需要重编码时统一输出 JPEG：原文件不是 .jpg 的话会落一个新文件并删掉旧的，
+ * 返回的 File 一定和字节内容一致（调用方据此修正 mimeType）。
  */
-fun normalizeCapturedImage(file: File, maxSide: Int = 2048): File {
+fun normalizeImageFile(file: File, maxSide: Int = MAX_ATTACHMENT_IMAGE_SIDE): File {
     if (!file.exists() || file.length() == 0L) return file
 
     val orientation = runCatching {
@@ -233,11 +240,20 @@ fun normalizeCapturedImage(file: File, maxSide: Int = 2048): File {
         Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }.getOrDefault(bitmap)
 
+    val isJpeg = file.extension.equals("jpg", ignoreCase = true) ||
+        file.extension.equals("jpeg", ignoreCase = true)
+    val target = if (isJpeg) {
+        file
+    } else {
+        File(file.parentFile, file.nameWithoutExtension + ".jpg")
+    }
+
     return runCatching {
-        FileOutputStream(file).use { out ->
+        FileOutputStream(target).use { out ->
             upright.compress(Bitmap.CompressFormat.JPEG, 92, out)
         }
-        file
+        if (target != file) file.delete()
+        target
     }.getOrDefault(file).also {
         if (upright !== bitmap) upright.recycle()
         bitmap.recycle()
@@ -296,14 +312,21 @@ fun selectFileFromUri(
         if (!isTextFile(context, uri, maxBytes)) return null
         if (image && !allowImages) return null
 
-        val localPath = copyUriToAttachment(context, uri, fileName, maxBytes) ?: return null
+        var localPath = copyUriToAttachment(context, uri, fileName, maxBytes) ?: return null
+        if (image) {
+            // 相册选图默认是原图，这里统一压到 [MAX_ATTACHMENT_IMAGE_SIDE]，省视觉 token
+            localPath = normalizeImageFile(File(localPath)).absolutePath
+        }
+        val storedIsJpeg = localPath.endsWith(".jpg", ignoreCase = true)
+
         SelectedFile(
             uri = uri.toString(),
             fileName = fileName,
             isCodeFile = if (image) false else isCodeFile(fileName),
             content = "",
             isImage = image,
-            mimeType = mimeType ?: if (image) "image/jpeg" else null,
+            // 重编码过的图片字节已是 JPEG，mimeType 必须跟着改，否则 data URL 与内容对不上
+            mimeType = if (image && storedIsJpeg) "image/jpeg" else mimeType,
             localPath = localPath
         )
     } catch (e: Exception) {

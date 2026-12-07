@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Settings
@@ -91,6 +92,8 @@ internal fun ChatHistoryDrawer(
     onOpenConversation: (ConversationSummary) -> Unit,
     onDeleteConversation: (ConversationSummary) -> Unit,
     onRenameConversation: (ConversationSummary, String) -> Unit,
+    /** 把当前对话总结成记忆并开一个新对话 */
+    onSummarizeAndStartNewChat: () -> Unit,
     onClearAllConversations: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenMcp: () -> Unit,
@@ -237,7 +240,8 @@ internal fun ChatHistoryDrawer(
                                     enabled = !isGenerating,
                                     onClick = { onOpenConversation(summary) },
                                     onDelete = { conversationToDelete = summary },
-                                    onRename = { conversationToRename = summary }
+                                    onRename = { conversationToRename = summary },
+                                    onSummarize = onSummarizeAndStartNewChat
                                 )
                             }
                         }
@@ -590,7 +594,8 @@ private fun HistoryRow(
     enabled: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
-    onRename: () -> Unit
+    onRename: () -> Unit,
+    onSummarize: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -680,6 +685,22 @@ private fun HistoryRow(
                             onRename()
                         }
                     )
+                    if (isActive) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.history_summarize_new)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Summarize,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onSummarize()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(

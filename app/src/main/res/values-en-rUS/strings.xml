@@ -383,4 +383,18 @@
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
     <string name="theme_mode_oled">OLED dark</string>
+
+    <!-- 上下文管理 -->
+    <string name="chat_summary_banner">Earlier messages summarized · View</string>
+    <string name="chat_summary_title">Conversation summary</string>
+    <string name="settings_context_budget">Context budget</string>
+    <string name="history_summarize_new">Summarize &amp; start new chat</string>
+    <string name="context_budget_value">%1$s characters</string>
+    <string name="context_budget_disabled">Disabled</string>
+    <string name="settings_disable_context_budget">Disable the context budget (not recommended)</string>
+    <string name="settings_disable_context_budget_desc">The whole history is sent to the model: much costlier and may exceed the model window. Off by default</string>
+    <string name="settings_large_context_budget">Allow a larger context budget</string>
+    <string name="settings_large_context_budget_desc">Raises the budget cap from 2M to 20M characters. Only needed for very large windows</string>
+    <string name="context_budget_hint">K = thousand, M = million characters; at least 1K</string>
+    <string name="context_budget_hint_limit">Exceeds the current cap of %1$s. Enable “Allow a larger context budget” in the danger zone to go higher</string>
 </resources>

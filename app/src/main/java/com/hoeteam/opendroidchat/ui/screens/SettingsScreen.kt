@@ -11,6 +11,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,10 +52,14 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -89,6 +95,23 @@ fun SettingsScreen(
     )
     var showScrollSpeedDialog by remember { mutableStateOf(false) }
     var showThemeModeDialog by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
+    var budgetDraft by remember { mutableStateOf("") }
+    var budgetUnitMega by remember { mutableStateOf(false) }
+
+
+    val contextBudget by settingsRepository.contextBudgetFlow.collectAsState(
+        initial = SettingsRepository.DEFAULT_CONTEXT_BUDGET
+    )
+    val contextBudgetEnabled by settingsRepository.contextBudgetEnabledFlow.collectAsState(
+        initial = true
+    )
+    val contextBudgetLarge by settingsRepository.contextBudgetLargeFlow.collectAsState(
+        initial = false
+    )
+    val contextBudgetDisabled by settingsRepository.contextBudgetDisabledFlow.collectAsState(
+        initial = false
+    )
 
     // 导入对话：选一个受支持的导出包（目前是 DeepSeek 的 .zip）
     val importState by viewModel.importState.collectAsState()
@@ -221,6 +244,41 @@ fun SettingsScreen(
                 )
 
                 SettingsListItem(
+                    headline = stringResource(R.string.settings_context_budget),
+                    subhead = if (contextBudgetEnabled) {
+                        contextBudgetLabel(contextBudget)
+                    } else {
+                        stringResource(R.string.context_budget_disabled)
+                    },
+                    icon = Icons.Filled.DataUsage,
+                    onClick = {
+                        val chars = contextBudget
+                        when {
+                            chars <= 0 -> {
+                                budgetDraft = ""
+                                budgetUnitMega = false
+                            }
+                            chars % 1_000_000 == 0 -> {
+                                budgetDraft = (chars / 1_000_000).toString()
+                                budgetUnitMega = true
+                            }
+                            else -> {
+                                budgetDraft = (chars / 1_000).toString()
+                                budgetUnitMega = false
+                            }
+                        }
+                        showBudgetDialog = true
+                    },
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+
+                SettingsListItem(
                     headline = stringResource(R.string.settings_resume_last_conversation),
                     subhead = stringResource(R.string.settings_resume_last_conversation_desc),
                     icon = Icons.Filled.History,
@@ -310,6 +368,98 @@ fun SettingsScreen(
                     },
                     confirmButton = {
                         TextButton(onClick = { showThemeModeDialog = false }) {
+                            Text(stringResource(R.string.update_dialog_cancel))
+                        }
+                    }
+                )
+            }
+
+            // 上下文预算：数字 + 单位（K / M）
+            if (showBudgetDialog) {
+                AlertDialog(
+                    onDismissRequest = { showBudgetDialog = false },
+                    shape = RoundedCornerShape(24.dp),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings_context_budget),
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AppTextField(
+                                    value = budgetDraft,
+                                    onValueChange = { raw ->
+                                        // 只收数字，最多 4 位，避免填出天文数字
+                                        budgetDraft = raw.filter { it.isDigit() }.take(4)
+                                    },
+                                    placeholder = "24",
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                BudgetUnitSelector(
+                                    unitMega = budgetUnitMega,
+                                    enabled = true,
+                                    onSelect = { budgetUnitMega = it }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val maxChars = if (contextBudgetLarge) {
+                                SettingsRepository.MAX_CONTEXT_BUDGET_CHARS_LARGE
+                            } else {
+                                SettingsRepository.MAX_CONTEXT_BUDGET_CHARS
+                            }
+                            val entered = (budgetDraft.toLongOrNull() ?: 0L) *
+                                if (budgetUnitMega) 1_000_000L else 1_000L
+                            val tooLarge = entered > maxChars
+                            Text(
+                                text = if (tooLarge) {
+                                    stringResource(
+                                        R.string.context_budget_hint_limit,
+                                        contextBudgetLabel(maxChars)
+                                    )
+                                } else {
+                                    stringResource(R.string.context_budget_hint)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (tooLarge) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        val maxChars = if (contextBudgetLarge) {
+                            SettingsRepository.MAX_CONTEXT_BUDGET_CHARS_LARGE
+                        } else {
+                            SettingsRepository.MAX_CONTEXT_BUDGET_CHARS
+                        }
+                        val entered = (budgetDraft.toLongOrNull() ?: 0L) *
+                            if (budgetUnitMega) 1_000_000L else 1_000L
+                        TextButton(
+                            // 输入框禁止空值，也不能超过当前档位的上限
+                            enabled = budgetDraft.isNotBlank() && entered <= maxChars,
+                            onClick = {
+                                showBudgetDialog = false
+                                scope.launch { settingsRepository.setContextBudget(entered.toInt()) }
+                            }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.history_rename_save),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showBudgetDialog = false }) {
                             Text(stringResource(R.string.update_dialog_cancel))
                         }
                     }
@@ -522,6 +672,8 @@ fun SettingsScreen(
             DangerZoneSection(
                 allowInsecureHttp = allowInsecureHttp,
                 unlimitedUpload = unlimitedUpload,
+                contextBudgetDisabled = contextBudgetDisabled,
+                contextBudgetLarge = contextBudgetLarge,
                 // 关闭是即时的；开启必须先通过确认弹窗
                 onToggleInsecureHttp = { enabled ->
                     if (enabled) {
@@ -535,6 +687,20 @@ fun SettingsScreen(
                         pendingDangerSetting = DangerSetting.UnlimitedUpload
                     } else {
                         scope.launch { settingsRepository.setUnlimitedUpload(false) }
+                    }
+                },
+                onToggleContextBudgetDisabled = { enabled ->
+                    if (enabled) {
+                        pendingDangerSetting = DangerSetting.DisableContextBudget
+                    } else {
+                        scope.launch { settingsRepository.setContextBudgetDisabled(false) }
+                    }
+                },
+                onToggleContextBudgetLarge = { enabled ->
+                    if (enabled) {
+                        pendingDangerSetting = DangerSetting.LargeContextBudget
+                    } else {
+                        scope.launch { settingsRepository.setContextBudgetLarge(false) }
                     }
                 }
             )
@@ -605,6 +771,12 @@ fun SettingsScreen(
 
                                 DangerSetting.UnlimitedUpload ->
                                     settingsRepository.setUnlimitedUpload(true)
+
+                                DangerSetting.DisableContextBudget ->
+                                    settingsRepository.setContextBudgetDisabled(true)
+
+                                DangerSetting.LargeContextBudget ->
+                                    settingsRepository.setContextBudgetLarge(true)
                             }
                         }
                         pendingDangerSetting = null
@@ -631,6 +803,69 @@ fun SettingsScreen(
         onDismiss = viewModel::clearImportState
     )
 }
+
+/** 上下文预算的展示文案：0 表示不限制，其余按 K / M 折算 */
+@Composable
+private fun contextBudgetLabel(chars: Int): String = when {
+    chars % 1_000_000 == 0 -> stringResource(R.string.context_budget_value, (chars / 1_000_000).toString() + "M")
+    chars % 1_000 == 0 -> stringResource(R.string.context_budget_value, (chars / 1_000).toString() + "K")
+    else -> stringResource(R.string.context_budget_value, chars.toString())
+}
+
+/** 预算单位选择框：K（千）/ M（百万） */
+@Composable
+private fun BudgetUnitSelector(
+    unitMega: Boolean,
+    enabled: Boolean,
+    onSelect: (Boolean) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { if (enabled) expanded = true },
+            enabled = enabled,
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (unitMega) "M" else "K",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("K") },
+                onClick = {
+                    expanded = false
+                    onSelect(false)
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("M") },
+                onClick = {
+                    expanded = false
+                    onSelect(true)
+                }
+            )
+        }
+    }
+}
+
+/** 预算上限：4 位数字 + M = 9999M，这里再兜一层 */
+private const val MAX_CONTEXT_BUDGET = 5_000_000
 
 /** 外观模式的展示顺序 */
 private val THEME_MODE_OPTIONS = listOf(
@@ -663,7 +898,12 @@ private fun scrollSpeedLabel(dpPerSecond: Int): String = stringResource(
 )
 
 /** 危险区域里的两个开关 */
-private enum class DangerSetting { InsecureHttp, UnlimitedUpload }
+private enum class DangerSetting {
+    InsecureHttp,
+    UnlimitedUpload,
+    DisableContextBudget,
+    LargeContextBudget
+}
 
 /** 导入进行中 / 结果提示 */
 @Composable
@@ -745,8 +985,12 @@ private fun ImportDialogs(
 private fun DangerZoneSection(
     allowInsecureHttp: Boolean,
     unlimitedUpload: Boolean,
+    contextBudgetDisabled: Boolean,
+    contextBudgetLarge: Boolean,
     onToggleInsecureHttp: (Boolean) -> Unit,
-    onToggleUnlimitedUpload: (Boolean) -> Unit
+    onToggleUnlimitedUpload: (Boolean) -> Unit,
+    onToggleContextBudgetDisabled: (Boolean) -> Unit,
+    onToggleContextBudgetLarge: (Boolean) -> Unit
 ) {
     Column(modifier = Modifier.padding(top = 8.dp)) {
         Text(
@@ -786,6 +1030,28 @@ private fun DangerZoneSection(
                     description = stringResource(R.string.settings_unlimited_upload_desc),
                     checked = unlimitedUpload,
                     onCheckedChange = onToggleUnlimitedUpload
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                DangerRow(
+                    icon = Icons.Filled.AllInclusive,
+                    title = stringResource(R.string.settings_disable_context_budget),
+                    description = stringResource(R.string.settings_disable_context_budget_desc),
+                    checked = contextBudgetDisabled,
+                    onCheckedChange = onToggleContextBudgetDisabled
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                DangerRow(
+                    icon = Icons.Filled.Tune,
+                    title = stringResource(R.string.settings_large_context_budget),
+                    description = stringResource(R.string.settings_large_context_budget_desc),
+                    checked = contextBudgetLarge,
+                    onCheckedChange = onToggleContextBudgetLarge
                 )
             }
         }

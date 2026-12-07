@@ -25,13 +25,17 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +44,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Summarize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +54,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -68,6 +76,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.compose.runtime.collectAsState
@@ -78,7 +88,7 @@ import com.hoeteam.opendroidchat.data.Message
 import com.hoeteam.opendroidchat.data.SelectedFile
 import com.hoeteam.opendroidchat.data.DEFAULT_MAX_UPLOAD_BYTES
 import com.hoeteam.opendroidchat.data.createCameraTarget
-import com.hoeteam.opendroidchat.data.normalizeCapturedImage
+import com.hoeteam.opendroidchat.data.normalizeImageFile
 import com.hoeteam.opendroidchat.data.selectFileFromUri
 import com.hoeteam.opendroidchat.data.supportedTextMimeTypes
 import com.hoeteam.opendroidchat.data.supportsImageInput
@@ -201,6 +211,8 @@ private fun ChatWorkspace(
     val mcpEnabled by viewModel.mcpEnabled.collectAsState()
     val mcpServers by viewModel.mcpServers.collectAsState()
     val allModels by viewModel.allModels.collectAsState()
+    val contextSummary by viewModel.contextSummary.collectAsState()
+    var showSummaryDialog by remember { mutableStateOf(false) }
     val editingMessageId by viewModel.editingMessageId.collectAsState()
     val editingText by viewModel.editingText.collectAsState()
 
@@ -366,7 +378,7 @@ private fun ChatWorkspace(
 
         scope.launch {
             val ready = withContext(Dispatchers.IO) {
-                runCatching { normalizeCapturedImage(captured) }.getOrNull()
+                runCatching { normalizeImageFile(captured) }.getOrNull()
             }
             if (ready == null || !ready.exists() || ready.length() == 0L) {
                 runCatching { captured.delete() }
@@ -472,6 +484,18 @@ private fun ChatWorkspace(
                 newConversationEnabled = !isGenerating,
                 scrolled = scrolledAway
             )
+
+            // 较早的对话已经归纳成摘要时，给一条可点开的提示
+            if (!contextSummary.isNullOrBlank()) {
+                SummaryBanner(
+                    onClick = { showSummaryDialog = true },
+                    modifier = Modifier.padding(
+                        start = ChatTokens.chromeInset,
+                        end = ChatTokens.chromeInset,
+                        bottom = 4.dp
+                    )
+                )
+            }
 
             Box(modifier = Modifier.weight(1f)) {
                 if (messages.isEmpty()) {
@@ -597,10 +621,70 @@ private fun ChatWorkspace(
             onDismiss = { previewFile = null }
         )
     }
+
+    if (showSummaryDialog) {
+        val summaryText = contextSummary.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showSummaryDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = stringResource(R.string.chat_summary_title),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(text = summaryText, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSummaryDialog = false }) {
+                    Text(stringResource(R.string.import_ok), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 }
 
 /** 一次最多选择的图片数量（与系统照片选择器的上限保持一致） */
 private const val MAX_IMAGE_ATTACHMENTS = 9
+
+/** 摘要提示条：点开可以查看摘要正文 */
+@Composable
+private fun SummaryBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Summarize,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = stringResource(R.string.chat_summary_banner),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
 
 /**
  * 页面底色：顶部一层极淡的主色，向下过渡到 surface，让内容区不显得空。

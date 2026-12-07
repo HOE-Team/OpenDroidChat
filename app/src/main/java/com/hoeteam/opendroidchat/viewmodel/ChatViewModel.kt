@@ -10,6 +10,7 @@ import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hoeteam.opendroidchat.data.*
+import com.hoeteam.opendroidchat.network.ContextSummarizer
 import com.hoeteam.opendroidchat.network.LlmApiService
 import com.hoeteam.opendroidchat.network.ToolCallMarkup
 import kotlinx.coroutines.CancellationException
@@ -64,6 +65,9 @@ sealed interface ImportUiState {
     data class Done(val result: ImportResult) : ImportUiState
     data class Failed(val message: String) : ImportUiState
 }
+
+/** 触发一次滚动摘要至少需要多少条"尚未归纳"的消息 */
+private const val SUMMARY_MIN_NEW_MESSAGES = 6
 
 class ChatViewModel(
     private val apiService: LlmApiService,
@@ -141,6 +145,32 @@ class ChatViewModel(
             SharingStarted.WhileSubscribed(5_000),
             SettingsRepository.DEFAULT_SCROLL_FLING_SPEED
         )
+
+    /** 单次请求的上下文字符预算 */
+    val contextBudget: StateFlow<Int> = settingsRepository.contextBudgetFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SettingsRepository.DEFAULT_CONTEXT_BUDGET
+        )
+
+    /** 是否启用上下文预算（危险区域里关掉后全量发送历史，也不再生成摘要） */
+    val contextBudgetEnabled: StateFlow<Boolean> = settingsRepository.contextBudgetEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** 危险区域：是否允许超过 2M 字符的预算 */
+    val contextBudgetLarge: StateFlow<Boolean> = settingsRepository.contextBudgetLargeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** 较早对话的滚动摘要；null 表示还没触发归纳 */
+    private val _contextSummary = MutableStateFlow<String?>(null)
+    val contextSummary: StateFlow<String?> = _contextSummary.asStateFlow()
+
+    /** 摘要已经覆盖到哪条消息 */
+    private var summaryUpToMessageId: Long? = null
+
+    private val summarizer = ContextSummarizer(apiService)
+    private var summaryJob: Job? = null
 
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages.asStateFlow()
@@ -602,8 +632,32 @@ class ChatViewModel(
      * 协程里；不再缓存到 ViewModel 字段，也不写回聊天消息。
      */
     private suspend fun buildApiMessages(): List<ApiMessage> = withContext(Dispatchers.IO) {
-        _messages.value
+        val visible = _messages.value
             .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
+
+        // 关掉预算就全量发送，交给服务端自己的窗口
+        val window = if (contextBudgetEnabled.value) {
+            trimToContextBudget(visible, contextBudget.value.toLong())
+        } else {
+            visible
+        }
+
+        // 摘要放在最前面，且内容稳定 → 提示词前缀缓存友好
+        val contextBlocks = buildList {
+            // 关掉预算时发送的是完整历史，摘要就是重复信息，别再占 token
+            if (contextBudgetEnabled.value) {
+                _contextSummary.value?.trim()?.takeIf { it.isNotBlank() }?.let {
+                    add(
+                        ApiMessage(
+                            role = "system",
+                            content = JsonPrimitive("[较早对话的摘要]\n" + it)
+                        )
+                    )
+                }
+            }
+        }
+
+        contextBlocks + window
             .mapNotNull { msg ->
                 val files = msg.attachments
                 val images = files.filter { it.isImage }
@@ -771,6 +825,8 @@ class ChatViewModel(
             _phase.value = ChatPhase.Idle
             // 一次问答结束后保存会话（流式过程中不写盘，避免频繁 IO）
             persistActiveConversation()
+            // 这一轮之后如果已经超出上下文预算，后台把老消息归纳成摘要
+            scheduleContextSummary()
         }
     }
 
@@ -973,15 +1029,20 @@ class ChatViewModel(
         }
     }
 
-    /** 把若干文本附件按顺序拼到用户正文后面（图片不走这里） */
+    /**
+     * 把若干文本附件按顺序拼到用户正文后面（图片不走这里）。
+     *
+     * 单个文件超过 [MAX_ATTACHMENT_TEXT_CHARS] 时只内联前面一段：
+     * 这类内容会一直留在历史里，每一轮都要重新付一次 token。
+     */
     private fun buildUserMessageText(
         text: String,
         files: List<SelectedFile>
     ): String {
         val blocks = files.joinToString("\n\n") { file ->
-            "以下文件内容：\n文件名：${file.fileName}\n```\n${readAttachmentText(file)}\n```"
+            buildTextAttachmentBlock(file.fileName, readAttachmentText(file))
         }
-        return if (text.isBlank()) blocks else "$text\n\n$blocks"
+        return if (text.isBlank()) blocks else text + "\n\n" + blocks
     }
 
     /** 追加一条消息：复制原列表后 add，避免 update{} 的整表映射 */
@@ -1059,6 +1120,79 @@ class ChatViewModel(
                 // 恢复期间用户可能已经开始新对话，此时不要覆盖现有内容
                 applyConversation(conversation)
             }
+        }
+    }
+
+    // ------------------- 上下文摘要与用量 -------------------
+
+    /**
+     * 异步触发一次滚动摘要（不阻塞发送流程）。
+     *
+     * 只有"确实要裁掉一批老消息、且这批里还有没被摘要覆盖的"才会真的调模型，
+     * 所以正常短对话不会产生额外请求。
+     */
+    private fun scheduleContextSummary() {
+        if (summaryJob?.isActive == true) return
+        summaryJob = viewModelScope.launch {
+            runCatching { updateContextSummaryIfNeeded() }
+        }
+    }
+
+    private suspend fun updateContextSummaryIfNeeded() {
+        if (isBusy) return
+        if (!contextBudgetEnabled.value) return
+        val budget = contextBudget.value
+
+        val visible = _messages.value
+            .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
+        if (visible.isEmpty()) return
+
+        val window = trimToContextBudget(visible, budget.toLong())
+        if (window.size >= visible.size) return
+
+        val keepFrom = visible.indexOfFirst { it.id == window.first().id }
+        if (keepFrom <= 0) return
+
+        val coveredUpTo = summaryUpToMessageId
+        val pending = visible.subList(0, keepFrom)
+            .filter { coveredUpTo == null || it.id > coveredUpTo }
+        if (pending.size < SUMMARY_MIN_NEW_MESSAGES) return
+
+        val model = activeModel ?: return
+        val summary = summarizer.summarize(model, _contextSummary.value, pending)
+
+        _contextSummary.value = summary
+        summaryUpToMessageId = pending.last().id
+        activeConversation = activeConversation?.copy(
+            contextSummary = summary,
+            summaryUpToMessageId = summaryUpToMessageId
+        )
+        persistActiveConversation()
+    }
+
+    /**
+     * 手动把当前对话总结成一段记忆，然后开一个带这段记忆的新对话。
+     *
+     * 相当于 Cline 的「总结后新建任务」：长对话聊到后期时，
+     * 比继续硬撑着更省 token，也比直接丢弃更"记得住"。
+     */
+    fun summarizeAndStartNewChat() {
+        if (isBusy) return
+        val visible = _messages.value
+            .filter { !it.isError && !it.text.contains(Conversation.ERROR_MARKER) }
+        if (visible.isEmpty()) return
+        val model = activeModel ?: return
+
+        viewModelScope.launch {
+            val summary = runCatching {
+                summarizer.summarize(model, _contextSummary.value, visible)
+            }.getOrNull() ?: return@launch
+
+            persistActiveConversation()
+            resetConversationState()
+            // 新对话从这段摘要起步
+            _contextSummary.value = summary
+            summaryUpToMessageId = null
         }
     }
 
@@ -1161,7 +1295,9 @@ class ChatViewModel(
             updatedAt = now,
             modelId = current?.id ?: previous?.modelId,
             modelName = current?.name ?: previous?.modelName,
-            messages = snapshot
+            messages = snapshot,
+            contextSummary = _contextSummary.value,
+            summaryUpToMessageId = summaryUpToMessageId
         )
 
         activeConversation = conversation
@@ -1203,10 +1339,15 @@ class ChatViewModel(
         // 冷启动时模型列表可能还没加载完，校验会把"指定了模型"的会话误降级成默认模型；
         // 真正的兜底在 modelState 里——找不到这个 id 就自动落到默认模型。
         _conversationModelId.value = conversation.modelId
+        // 恢复摘要与用量：摘要会被拼到请求最前面
+        _contextSummary.value = conversation.contextSummary
+        summaryUpToMessageId = conversation.summaryUpToMessageId
         lastMessageId = maxOf(lastMessageId, restoredMessages.maxOfOrNull { it.id } ?: 0L)
         _inputText.value = ""
         discardDraftAttachments(deleteFiles = true)
         cancelEditing()
+        // 打开一条长会话时，如果裁剪已经会丢掉一批老消息，就顺手归纳一次
+        scheduleContextSummary()
     }
 
     /** 清空界面状态并解除与当前会话的绑定（不删除已保存的历史文件） */
@@ -1218,6 +1359,8 @@ class ChatViewModel(
         _conversationModelId.value = null
         _phase.value = ChatPhase.Idle
         _messages.value = emptyList()
+        _contextSummary.value = null
+        summaryUpToMessageId = null
         cancelEditing()
         _inputText.value = ""
         discardDraftAttachments(deleteFiles = true)

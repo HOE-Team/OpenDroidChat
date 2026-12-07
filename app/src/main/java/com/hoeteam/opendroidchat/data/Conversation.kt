@@ -28,7 +28,14 @@ data class Conversation(
     val updatedAt: Long = System.currentTimeMillis(),
     val modelId: String? = null,
     val modelName: String? = null,
-    val messages: List<Message> = emptyList()
+    val messages: List<Message> = emptyList(),
+    /**
+     * 较早对话的滚动摘要：超出上下文预算后被裁掉的部分归纳在这里，
+     * 发送时作为一条 system 消息放在历史最前面。
+     */
+    val contextSummary: String? = null,
+    /** 摘要已经覆盖到哪条消息（消息 id），之后的还没归纳 */
+    val summaryUpToMessageId: Long? = null
 ) {
     /**
      * 历史列表只需要标题、时间和预览。

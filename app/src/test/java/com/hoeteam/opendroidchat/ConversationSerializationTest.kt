@@ -151,4 +151,34 @@ class ConversationSerializationTest {
         )
         assertEquals(listOf("A", "B"), restored.map { it.title })
     }
+
+    @Test
+    fun summarySurvivesRoundTrip() {
+        val conversation = Conversation(
+            id = "conversation-summary",
+            title = "带摘要的会话",
+            messages = listOf(
+                Message(text = "继续", sender = Sender.USER, timestamp = 1L)
+            ),
+            contextSummary = "用户在做 Android 开发，偏好 Kotlin",
+            summaryUpToMessageId = 42L
+        )
+
+        val restored = gson.fromJson(gson.toJson(conversation), Conversation::class.java)
+
+        assertEquals("用户在做 Android 开发，偏好 Kotlin", restored.contextSummary)
+        assertEquals(42L, restored.summaryUpToMessageId)
+    }
+
+    @Test
+    fun legacyJsonWithoutSummaryStillLoads() {
+        // 老版本落盘的 JSON 没有摘要/用量字段，必须能照常读出来
+        val legacy = """{"id":"old","title":"旧会话","messages":[{"id":1,"text":"hi","sender":"USER","timestamp":1}]}"""
+
+        val restored = gson.fromJson(legacy, Conversation::class.java)
+
+        assertEquals("old", restored.id)
+        assertEquals(null, restored.contextSummary)
+        assertEquals(1, restored.messages.size)
+    }
 }

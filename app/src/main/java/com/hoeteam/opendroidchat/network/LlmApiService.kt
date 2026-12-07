@@ -52,6 +52,9 @@ class LlmApiService {
          * [toolBudgetHint] 按“已用/剩余”动态生成。
          */
         private const val MAX_TOOL_CALLS = 6
+
+        /** 单条工具结果进入上下文的最大字符数（超出截断，见 [truncateToolOutput]） */
+        private const val MAX_TOOL_RESULT_CHARS = 8_000
     }
 
     /** 每轮模型请求前注入的预算状态，让模型在决策点知道还能调用几次。 */
@@ -312,16 +315,26 @@ class LlmApiService {
 
     private fun currentTimeString(): String {
         val now = System.currentTimeMillis()
-        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
+        // 只给日期：时间戳只要变，整段历史的前缀缓存就全废了。
+        // 日期一天才变一次，既能让模型知道"今天"，又能让缓存跨请求命中。
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
         return sdf.format(now) + "（" + java.util.TimeZone.getDefault().id + "）"
     }
 
+    /**
+     * 拼系统提示词。
+     *
+     * 顺序刻意是「基准提示 → 动态补充 → 时间」：上下文缓存按**前缀**匹配，
+     * 时间精确到秒、每次都变，放在中间会让后面所有内容（工具定义、整段历史）
+     * 全部退化成缓存未命中，输入成本直接翻几倍。放到最后，
+     * 前面不变的部分仍然能命中缓存。
+     */
     private fun buildSystemPrompt(basePrompt: String, extraPrompt: String): String {
-        val timeInfo = "系统当前时间：" + currentTimeString()
+        val timeInfo = "系统当前日期：" + currentTimeString()
         return listOfNotNull(
             basePrompt.ifBlank { null },
-            timeInfo,
-            extraPrompt.ifBlank { null }
+            extraPrompt.ifBlank { null },
+            timeInfo
         ).joinToString("\n\n")
     }
 
@@ -427,6 +440,22 @@ class LlmApiService {
         }.getOrElse { fallback }
     }
 
+    /**
+     * 工具输出截断：只保留头 + 尾，中间标注省略了多少字符。
+     *
+     * 网页正文、大 JSON 这类结果动辄几万 token，且会在后续轮次里反复重发；
+     * 头尾保留是为了既不丢开头的结论、也不丢末尾的关键数据。
+     */
+    private fun truncateToolOutput(text: String): String {
+        if (text.length <= MAX_TOOL_RESULT_CHARS) return text
+        val head = MAX_TOOL_RESULT_CHARS * 2 / 3
+        val tail = MAX_TOOL_RESULT_CHARS - head
+        val omitted = text.length - head - tail
+        return text.take(head) +
+            "\n\n…（工具输出过长，已省略 " + omitted + " 字符）…\n\n" +
+            text.takeLast(tail)
+    }
+
     private fun parseToolArguments(raw: String): Map<String, JsonElement>? {
         if (raw.isBlank()) return emptyMap()
         return runCatching {
@@ -490,15 +519,14 @@ class LlmApiService {
             append("你可以使用以下 MCP 工具；优先通过 tools 字段调用，")
             append("若当前接口不支持 tools，可输出一行 ")
             append("[MCP_CALL]{\"server\":\"<服务器名>\",\"tool\":\"<工具名>\",\"arguments\":{...}}。\n")
+            // 只列名字和用途：参数 schema 已经由 tools 字段完整下发，
+            // 在提示词里再贴一遍等于每轮多花 1–2k token，也更容易让模型混淆
             exposedTools.forEach { exposed ->
                 append("- ").append(exposed.server.name).append("/").append(exposed.tool.name)
                 if (exposed.tool.description.isNotBlank()) {
                     append("：").append(exposed.tool.description)
                 }
                 append("\n")
-                if (!exposed.tool.inputSchema.isNullOrBlank()) {
-                    append("  参数: ").append(exposed.tool.inputSchema).append("\n")
-                }
             }
         }
 
@@ -609,9 +637,9 @@ class LlmApiService {
                             val result = mcpClient.callTool(exposed.server, exposed.tool.name, arguments)
                             durationMs = System.currentTimeMillis() - start
                             content = if (result.isError) {
-                                "工具执行失败：" + result.text
+                                "工具执行失败：" + truncateToolOutput(result.text)
                             } else {
-                                result.text.ifBlank { "（工具返回空结果）" }
+                                truncateToolOutput(result.text).ifBlank { "（工具返回空结果）" }
                             }
                             if (result.isError) errorText = result.text
                         }
@@ -709,7 +737,7 @@ class LlmApiService {
                 onToolComplete?.invoke(completed)
                 resultText.append(
                     "工具 \"" + call.tool + "\"（服务器 " + server.name + "）返回结果：\n" +
-                        result.text + "\n\n"
+                        truncateToolOutput(result.text) + "\n\n"
                 )
             }
 
