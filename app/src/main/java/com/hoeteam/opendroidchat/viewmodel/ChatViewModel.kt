@@ -634,6 +634,20 @@ class ChatViewModel(
             return
         }
 
+        // MCP 服务器同样受这条限制：开启 MCP 时不允许悄悄走明文通道
+        if (_mcpEnabled.value && !allowInsecureHttp.value) {
+            val insecureServer = mcpServers.value.firstOrNull {
+                it.enabled && it.url.trim().startsWith("http://", ignoreCase = true)
+            }
+            if (insecureServer != null) {
+                postError(
+                    "MCP 服务器「" + insecureServer.name + "」使用的是 http:// 明文地址。请前往「设置 → 危险区域」开启「允许非加密的 HTTP 连接」后重试。",
+                    canRetry = false
+                )
+                return
+            }
+        }
+
         cancelEditing()
         _phase.value = ChatPhase.Preparing
         generationJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {

@@ -112,6 +112,10 @@ OpenDroidChat 不需要账号，也不会收集任何用户数据：
 
 完整条款可在应用内「设置 → 关于 → 法律与隐私政策」中查看。
 
+## 🛡️ 安全
+
+安全问题请通过仓库 **Security → Advisories → Report a vulnerability** 私密报告，详见 [SECURITY.md](SECURITY.md)。
+
 ## 📥 安装
 
 1. 从 [Releases[↗]](https://github.com/HOE-Team/OpenDroidChat/releases) 下载APK 文件
