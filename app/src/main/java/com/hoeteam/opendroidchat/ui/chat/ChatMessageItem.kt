@@ -7,6 +7,7 @@ package com.hoeteam.opendroidchat.ui.chat
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,21 +18,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,9 +54,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hoeteam.opendroidchat.R
@@ -95,32 +103,114 @@ internal fun ChatMessageItem(
         !isGenerating &&
         (isLatestInRole || actionsRevealed)
 
-    val toggleInteraction = remember { MutableInteractionSource() }
+    // 长按弹出的菜单（复制 / 选择文本 / 重新生成）
+    var menuOpen by remember { mutableStateOf(false) }
+    // 长按点在本条消息内的坐标：菜单就从这个位置长出来
+    var pressOffset by remember { mutableStateOf(IntOffset.Zero) }
+    // 选择文本模式：打开后正文包一层 SelectionContainer，可以拖动选中
+    var selectionMode by remember(message.id) { mutableStateOf(false) }
+    val gestureEnabled = !isEditing && !message.isStreaming
+
+    // 选择模式下不再拦截手势，把拖动交给 SelectionContainer
+    val messageGestures = if (selectionMode) {
+        Modifier
+    } else {
+        Modifier.pointerInput(message.id, gestureEnabled) {
+            if (!gestureEnabled) return@pointerInput
+            detectTapGestures(
+                onTap = { onToggleActions() },
+                onLongPress = { offset ->
+                    pressOffset = IntOffset(offset.x.toInt(), offset.y.toInt())
+                    menuOpen = true
+                }
+            )
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = toggleInteraction,
-                    indication = null,
-                    enabled = !isEditing && !message.isStreaming,
-                    onClick = onToggleActions
-                )
-        ) {
-            when {
-                message.isError -> ErrorMessageBlock(message)
-                isUser -> UserMessageBlock(
-                    message = message,
-                    isEditing = isEditing,
-                    editingText = editingText,
-                    onEditTextChange = onEditTextChange,
-                    onSaveEdit = onSaveEdit,
-                    onCancelEdit = onCancelEdit,
-                    onPreviewAttachment = onPreviewAttachment
-                )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(messageGestures)
+            ) {
+                when {
+                    message.isError -> ErrorMessageBlock(message)
+                    isUser -> UserMessageBlock(
+                        message = message,
+                        isEditing = isEditing,
+                        editingText = editingText,
+                        onEditTextChange = onEditTextChange,
+                        onSaveEdit = onSaveEdit,
+                        onCancelEdit = onCancelEdit,
+                        onPreviewAttachment = onPreviewAttachment,
+                        selectionMode = selectionMode
+                    )
 
-                else -> AssistantMessageBlock(message)
+                    else -> AssistantMessageBlock(message, selectionMode = selectionMode)
+                }
+            }
+
+            // 用一个零尺寸的锚点盒子，把菜单摆到长按的位置上
+            Box(
+                modifier = Modifier.offset {
+                    IntOffset(pressOffset.x, pressOffset.y)
+                }
+            ) {
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_copy)) },
+                        leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onCopy()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_menu_select_text)) },
+                        leadingIcon = { Icon(Icons.Filled.TextFields, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            selectionMode = true
+                        }
+                    )
+                    if (!isUser) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.message_regenerate)) },
+                            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onRegenerate()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectionMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.message_select_mode_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { selectionMode = false }) {
+                    Text(
+                        text = stringResource(R.string.message_select_mode_done),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
@@ -246,7 +336,8 @@ private fun UserMessageBlock(
     onEditTextChange: (String) -> Unit,
     onSaveEdit: () -> Unit,
     onCancelEdit: () -> Unit,
-    onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit
+    onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit,
+    selectionMode: Boolean = false
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -319,11 +410,14 @@ private fun UserMessageBlock(
             } else {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
                     if (message.text.isNotBlank()) {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        val body: @Composable () -> Unit = {
+                            Text(
+                                text = message.text,
+                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        if (selectionMode) SelectionContainer { body() } else body()
                     }
                     val files = message.attachments
                     if (files.isNotEmpty()) {
@@ -355,7 +449,18 @@ private fun UserMessageBlock(
 }
 
 @Composable
-private fun AssistantMessageBlock(message: Message) {
+private fun AssistantMessageBlock(message: Message, selectionMode: Boolean = false) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (selectionMode) {
+            SelectionContainer { AssistantMessageContent(message) }
+            return@Column
+        }
+        AssistantMessageContent(message)
+    }
+}
+
+@Composable
+private fun AssistantMessageContent(message: Message) {
     Column(modifier = Modifier.fillMaxWidth()) {
         message.segments.forEach { segment ->
             when (segment) {

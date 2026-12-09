@@ -399,4 +399,8 @@
     <string name="context_budget_hint_limit">超出目前上限 %1$s。需要更大請到「危險區域」開啟「允許更大的上下文預算」</string>
     <string name="chat_summary_collapse">收合</string>
     <string name="chat_summary_entry">已摘要的對話</string>
+    <string name="message_menu_select_text">選擇文字</string>
+    <string name="message_select_mode_hint">長按文字拖曳選擇，可複製片段</string>
+    <string name="message_select_mode_done">完成</string>
+    <string name="code_block_language">程式碼</string>
 </resources>

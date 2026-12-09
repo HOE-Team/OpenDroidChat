@@ -399,4 +399,8 @@
     <string name="context_budget_hint_limit">Exceeds the current cap of %1$s. Enable “Allow a larger context budget” in the danger zone to go higher</string>
     <string name="chat_summary_collapse">Collapse</string>
     <string name="chat_summary_entry">Summarized conversation</string>
+    <string name="message_menu_select_text">Select text</string>
+    <string name="message_select_mode_hint">Long-press and drag to select part of the text</string>
+    <string name="message_select_mode_done">Done</string>
+    <string name="code_block_language">Code</string>
 </resources>
