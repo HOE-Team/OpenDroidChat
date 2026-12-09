@@ -56,6 +56,9 @@ sealed interface ModelState {
 /** 一次性 UI 事件。用 Channel 发送，不会阻塞请求协程。 */
 sealed interface ChatEvent {
     data class Error(val message: String, val canRetry: Boolean) : ChatEvent
+
+    /** 系统 TTS 不可用（没有引擎 / 初始化失败 / 朗读失败） */
+    data object TtsUnavailable : ChatEvent
 }
 
 /** 导入对话的界面状态。导入跑在 ViewModel 里，离开设置页也不会被打断。 */
@@ -72,7 +75,9 @@ private const val SUMMARY_MIN_NEW_MESSAGES = 6
 class ChatViewModel(
     private val apiService: LlmApiService,
     private val settingsRepository: SettingsRepository,
-    private val conversationRepository: ConversationRepository
+    private val conversationRepository: ConversationRepository,
+    /** 系统 TTS；null 表示当前环境没有（例如测试） */
+    private val ttsController: TtsController? = null
 ) : ViewModel() {
 
     // ------------------- UI 状态 -------------------
@@ -261,9 +266,43 @@ class ChatViewModel(
         _mcpEnabled.value = enabled
     }
 
+    /** 正在朗读的消息 id（null 表示没有在朗读） */
+    val ttsSpeakingMessageId: StateFlow<Long?> = ttsController?.speakingMessageId
+        ?: MutableStateFlow<Long?>(null)
+
+    /** 朗读指定消息（同一条再点一次由 UI 转成停止） */
+    fun speakMessage(messageId: Long) {
+        val controller = ttsController ?: run {
+            _events.trySend(ChatEvent.TtsUnavailable)
+            return
+        }
+        val message = _messages.value.firstOrNull { it.id == messageId } ?: return
+        if (message.text.isBlank()) return
+        controller.speak(messageId = messageId, markdown = message.text)
+    }
+
+    fun stopSpeaking() {
+        ttsController?.stop()
+    }
+
     // 一次性事件：用带缓冲的 Channel，发送端永远不会被 Snackbar 的显示时长阻塞。
     private val _events = Channel<ChatEvent>(Channel.BUFFERED)
     val events: Flow<ChatEvent> = _events.receiveAsFlow()
+
+    init {
+        ttsController?.let { controller ->
+            viewModelScope.launch {
+                controller.unavailableEvents.collect {
+                    _events.trySend(ChatEvent.TtsUnavailable)
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        ttsController?.shutdown()
+    }
 
     private fun postError(message: String, canRetry: Boolean) {
         _events.trySend(ChatEvent.Error(message = message, canRetry = canRetry))
@@ -1532,8 +1571,14 @@ class ChatViewModelFactory(private val context: Context) : androidx.lifecycle.Vi
             val settingsRepository = SettingsRepository.get(context)
             val conversationRepository = ConversationRepository(context)
             val apiService = LlmApiService()
+            val ttsController = runCatching { TtsController(context.applicationContext) }.getOrNull()
             @Suppress("UNCHECKED_CAST")
-            return ChatViewModel(apiService, settingsRepository, conversationRepository) as T
+            return ChatViewModel(
+                apiService,
+                settingsRepository,
+                conversationRepository,
+                ttsController
+            ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

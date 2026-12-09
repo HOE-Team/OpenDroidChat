@@ -63,6 +63,9 @@ internal fun ChatMessageList(
     onRegenerate: (Long) -> Unit,
     onCopy: (Message) -> Unit,
     onPreviewAttachment: (com.hoeteam.opendroidchat.data.SelectedFile) -> Unit,
+    /** 正在朗读的消息 id */
+    speakingMessageId: Long? = null,
+    onToggleSpeak: (Long) -> Unit = {},
     maxFlingDpPerSecond: Int = com.hoeteam.opendroidchat.data.SettingsRepository.DEFAULT_SCROLL_FLING_SPEED,
     modifier: Modifier = Modifier
 ) {
@@ -142,6 +145,8 @@ internal fun ChatMessageList(
                         onRegenerate = { onRegenerate(message.id) },
                         onCopy = { onCopy(message) },
                         onPreviewAttachment = onPreviewAttachment,
+                        isSpeaking = speakingMessageId == message.id,
+                        onToggleSpeak = { onToggleSpeak(message.id) },
                         actionsRevealed = revealedId == message.id,
                         onToggleActions = {
                             revealedId = if (revealedId == message.id) 0L else message.id

@@ -149,6 +149,15 @@ private fun ChatErrorEffects(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
+                is ChatEvent.TtsUnavailable -> {
+                    // TTS 是加分项：失败只提示一次，不打断任何聊天行为
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.tts_unavailable),
+                        withDismissAction = false,
+                        duration = SnackbarDuration.Short
+                    )
+                }
+
                 is ChatEvent.Error -> {
                     val result = snackbarHostState.showSnackbar(
                         message = event.message,
@@ -214,6 +223,7 @@ private fun ChatWorkspace(
     val mcpServers by viewModel.mcpServers.collectAsState()
     val allModels by viewModel.allModels.collectAsState()
     val contextSummary by viewModel.contextSummary.collectAsState()
+    val speakingMessageId by viewModel.ttsSpeakingMessageId.collectAsState()
     val summaryBannerCollapsed by viewModel.summaryBannerCollapsed.collectAsState()
     var showSummaryDialog by remember { mutableStateOf(false) }
     val editingMessageId by viewModel.editingMessageId.collectAsState()
@@ -528,6 +538,14 @@ private fun ChatWorkspace(
                         onRegenerate = viewModel::regenerateMessage,
                         onCopy = { message -> copyMessage(context, message) },
                         onPreviewAttachment = { previewFile = it },
+                        speakingMessageId = speakingMessageId,
+                        onToggleSpeak = { messageId ->
+                            if (speakingMessageId == messageId) {
+                                viewModel.stopSpeaking()
+                            } else {
+                                viewModel.speakMessage(messageId)
+                            }
+                        },
                         maxFlingDpPerSecond = scrollFlingSpeed,
                         modifier = Modifier.fillMaxSize()
                     )

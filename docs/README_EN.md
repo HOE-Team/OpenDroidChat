@@ -102,6 +102,8 @@ OpenDroidChat requires no account and does not collect any user data:
 
 * **Local storage**: model configurations, API keys (Keystore-encrypted), conversation history, and preferences are kept only in the app's private storage on your device.
 * **On-demand transfer**: only when you send a message, fetch MCP tools, or invoke a tool does the client connect directly to your configured API / MCP service, sending only what that request needs (conversation, system prompt, selected files, tool arguments).
+* **Read-aloud (TTS)**: tapping Read aloud hands the message text to the text-to-speech engine on your device. If that engine uses a cloud voice service (some Google speech configurations do), the text may go to that provider under its privacy policy; the app never records audio, uploads audio, or stores speech content.
+* **Clipboard and camera**: copy buttons only write to the system clipboard and never read it; the camera/gallery is used only when you take a photo or pick an image, kept in the app's private directory, and sent to your API provider only with the message you send.
 * **No telemetry**: there are no analytics, advertising, or telemetry SDKs, and no usage data is collected in the background.
 * **Deletable**: delete any conversation or clear all history at any time; uninstalling the app removes all data stored on the device.
 * **Update checks**: when enabled, the app only contacts GitHub Releases for version information, and the request contains no conversation content or API keys.
@@ -189,7 +191,8 @@ project/
 
 * Type a message and send it; tap **+** on the left of the input box to attach images, text or code files (multi-select; images can be captured with the camera and tapped to preview)
 * Tap the model name in the header (with the ▾ hint) to switch the model for this conversation
-* Every message offers edit, regenerate, and copy actions
+* Every message offers edit, regenerate, and copy actions; long-press opens a menu (copy / select text / read aloud / regenerate), and code blocks carry a language label with a copy button
+* Read answers aloud through the system TTS engine (stop any time; the app tells you when no engine or voice data is available)
 * With thinking enabled, expand the block to read the model's reasoning
 
 ### Chat History

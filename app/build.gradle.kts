@@ -17,8 +17,8 @@ android {
         applicationId = "com.hoeteam.opendroidchat"
         minSdk = 23
         targetSdk = 36
-        versionCode = 28
-        versionName = "Stable-1.15Fix-RefactorNRefactorV2"
+        versionCode = 29
+        versionName = "Stable-1.16-ExperienceUp"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

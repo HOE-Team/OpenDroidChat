@@ -31,7 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
@@ -95,6 +97,9 @@ internal fun ChatMessageItem(
     actionsRevealed: Boolean,
     onToggleActions: () -> Unit,
     isGenerating: Boolean,
+    /** 这条消息是否正在被朗读 */
+    isSpeaking: Boolean = false,
+    onToggleSpeak: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isUser = message.sender == Sender.USER
@@ -177,6 +182,25 @@ internal fun ChatMessageItem(
                             selectionMode = true
                         }
                     )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (isSpeaking) R.string.tts_stop else R.string.tts_speak
+                                )
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onToggleSpeak()
+                        }
+                    )
                     if (!isUser) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.message_regenerate)) },
@@ -228,6 +252,8 @@ internal fun ChatMessageItem(
                 onCopy = onCopy,
                 onEdit = onEdit,
                 onRegenerate = onRegenerate,
+                isSpeaking = isSpeaking,
+                onToggleSpeak = onToggleSpeak,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 2.dp)
@@ -269,6 +295,8 @@ private fun MessageActions(
     onCopy: () -> Unit,
     onEdit: () -> Unit,
     onRegenerate: () -> Unit,
+    isSpeaking: Boolean,
+    onToggleSpeak: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var copied by remember { mutableStateOf(false) }
@@ -300,6 +328,18 @@ private fun MessageActions(
                 copied = true
             },
             tint = if (copied) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+
+        // 朗读：和长按菜单里的那项是同一个动作，这里做成常驻按钮更好发现
+        QuietAction(
+            icon = if (isSpeaking) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+            label = stringResource(if (isSpeaking) R.string.tts_stop else R.string.tts_speak),
+            onClick = onToggleSpeak,
+            tint = if (isSpeaking) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant

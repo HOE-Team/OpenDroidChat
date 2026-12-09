@@ -14,6 +14,16 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
+    <!--
+        Android 11+ 的包可见性：不声明这条 queries，
+        TextToSpeech 连系统里的 TTS 引擎都枚举不到，初始化会失败或直接"无声"。
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
