@@ -4,7 +4,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -94,6 +93,10 @@ android {
 configurations.configureEach {
     resolutionStrategy {
         force("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")
+        // debug 与 release 解析出的 material3 版本不一致（1.3.1 vs 1.2.1），
+        // 会导致同一份代码在两个变体里编译结果不同；这里统一到 release 使用的版本。
+        force("androidx.compose.material3:material3:1.2.1")
+        force("androidx.compose.material3:material3-android:1.2.1")
         force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10")
         force("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10")
     }
@@ -102,12 +105,7 @@ configurations.configureEach {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_11)
-        // Compose 稳定性配置：列表项里的 Message/Color/Modifier 等无法被自动推断为稳定，
-        // 开启强跳过后，未变化的消息气泡会真正跳过重组（对长对话滚动与流式输出很关键）
-        freeCompilerArgs.addAll(
-            "-P",
-            "plugin:androidx.compose.compiler.plugins.kotlin:strongSkipping=true"
-        )
+        // StrongSkipping 在当前 Compose 编译器里已是默认行为，无需显式传 featureFlag
     }
 }
 

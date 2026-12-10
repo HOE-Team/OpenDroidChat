@@ -32,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +62,7 @@ private val SUGGESTIONS = listOf(
     Suggestion(Icons.Filled.Lightbulb, R.string.chat_suggestion_explain),
     Suggestion(Icons.Filled.Code, R.string.chat_suggestion_code),
     Suggestion(Icons.Filled.Edit, R.string.chat_suggestion_rewrite),
-    Suggestion(Icons.Filled.FormatListBulleted, R.string.chat_suggestion_summarize)
+    Suggestion(Icons.AutoMirrored.Filled.FormatListBulleted, R.string.chat_suggestion_summarize)
 )
 
 /**

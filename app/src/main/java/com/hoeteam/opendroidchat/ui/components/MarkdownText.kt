@@ -290,11 +290,8 @@ private fun buildHighlightedCode(
             val span = when (highlight) {
                 is ColorHighlight -> SpanStyle(color = Color(highlight.rgb).copy(alpha = 1f))
                 is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
-                else -> null
             }
-            if (span != null) {
-                addStyle(span, highlight.location.start, highlight.location.end)
-            }
+            addStyle(span, highlight.location.start, highlight.location.end)
         }
     }
 }

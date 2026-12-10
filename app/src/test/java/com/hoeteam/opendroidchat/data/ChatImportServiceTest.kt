@@ -10,6 +10,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -73,7 +74,7 @@ class ChatImportServiceTest {
 
     @Test
     fun parsesSessionsAndAttachments() {
-        val root = createTempDir()
+        val root = Files.createTempDirectory("odc-import").toFile()
         val attachmentsDir = File(root, "attachments")
         val zip = File(root, "deepseek.zip")
 
@@ -116,7 +117,7 @@ class ChatImportServiceTest {
 
     @Test(expected = IllegalStateException::class)
     fun rejectsArchiveWithoutSessions() {
-        val root = createTempDir()
+        val root = Files.createTempDirectory("odc-import-empty").toFile()
         val zip = File(root, "empty.zip")
         ZipOutputStream(zip.outputStream()).use { zipStream ->
             zipStream.putNextEntry(ZipEntry("manifest.json"))

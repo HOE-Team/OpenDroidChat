@@ -19,7 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -257,7 +257,7 @@ private fun PermissionRow(item: PermissionItem) {
         }
         Spacer(modifier = Modifier.width(12.dp))
         Icon(
-            imageVector = if (item.granted) Icons.Filled.Check else Icons.Filled.HelpOutline,
+            imageVector = if (item.granted) Icons.Filled.Check else Icons.AutoMirrored.Filled.HelpOutline,
             contentDescription = stringResource(
                 if (item.granted) R.string.permissions_granted else R.string.permissions_not_granted
             ),

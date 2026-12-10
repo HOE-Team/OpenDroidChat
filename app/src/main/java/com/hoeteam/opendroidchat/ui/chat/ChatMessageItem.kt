@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
@@ -192,7 +192,7 @@ internal fun ChatMessageItem(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = null
                             )
                         },
@@ -336,7 +336,7 @@ private fun MessageActions(
 
         // 朗读：和长按菜单里的那项是同一个动作，这里做成常驻按钮更好发现
         QuietAction(
-            icon = if (isSpeaking) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+            icon = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
             label = stringResource(if (isSpeaking) R.string.tts_stop else R.string.tts_speak),
             onClick = onToggleSpeak,
             tint = if (isSpeaking) {

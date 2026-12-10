@@ -11,8 +11,8 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-// 不引入 foojay 之类的工具链解析插件：F-Droid 用固定 JDK 构建，
-// 构建期自动下载 JDK 会被视为额外的二进制来源。
+// 不引入工具链自动下载类的插件：构建应使用环境里已有的 JDK，
+// 构建期抓取 JDK 会被视为额外的二进制来源。
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
