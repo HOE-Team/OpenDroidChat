@@ -406,4 +406,23 @@
     <string name="tts_speak">Read aloud</string>
     <string name="tts_stop">Stop reading</string>
     <string name="tts_unavailable">TTS is not available right now</string>
+    <string name="settings_section_permissions">Permissions &amp; privacy</string>
+    <string name="settings_manage_permissions">Manage app permissions</string>
+    <string name="settings_manage_permissions_desc">Manage the permissions OpenDroidChat has on your device</string>
+    <string name="settings_open_settings_failed">Unable to open system settings</string>
+    <string name="settings_permissions_list">Allowed app permissions</string>
+    <string name="settings_permissions_list_desc">See which permissions are granted and which are not</string>
+    <string name="permissions_title">App permissions</string>
+    <string name="permissions_info">OpenDroidChat never asks to enable all of these at once; enable them as you need them. You can turn them off at any time.</string>
+    <string name="permissions_granted">Granted</string>
+    <string name="permissions_not_granted">Not granted</string>
+    <string name="permissions_footer">Permissions are managed by the system; you need to go to system settings to manage app permissions.</string>
+    <string name="permissions_open_settings">Open system settings</string>
+    <string name="permission_storage_legacy">Read storage</string>
+    <string name="permission_storage_legacy_desc">Android 12 and below, used to pick image and file attachments</string>
+    <string name="permission_media">Photos</string>
+    <string name="permission_media_desc">Pick images from the gallery to send to the model as attachments</string>
+    <string name="permission_media_status_all">All photos allowed</string>
+    <string name="permission_media_status_selected">Only the photos you select are allowed</string>
+    <string name="permission_media_status_none">Not granted yet; requested when you add an image</string>
 </resources>

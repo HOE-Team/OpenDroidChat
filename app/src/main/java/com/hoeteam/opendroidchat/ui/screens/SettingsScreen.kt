@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.LockOpen
@@ -76,6 +78,7 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     onNavigateToAbout: () -> Unit,
+    onNavigateToPermissions: () -> Unit,
     onNavigateToChat: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -647,6 +650,40 @@ fun SettingsScreen(
                 )
             }
 
+            // ===== 权限和隐私 =====
+            SettingsGroup(
+                title = stringResource(R.string.settings_section_permissions),
+                dividerVisible = true
+            ) {
+                SettingsListItem(
+                    headline = stringResource(R.string.settings_manage_permissions),
+                    subhead = stringResource(R.string.settings_manage_permissions_desc),
+                    icon = Icons.Filled.Security,
+                    onClick = { openAppSettings(context) },
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+
+                SettingsListItem(
+                    headline = stringResource(R.string.settings_permissions_list),
+                    subhead = stringResource(R.string.settings_permissions_list_desc),
+                    icon = Icons.Filled.Checklist,
+                    onClick = onNavigateToPermissions,
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
+
             // ===== 数据 =====
             SettingsGroup(
                 title = stringResource(R.string.settings_section_data),
@@ -823,6 +860,30 @@ fun SettingsScreen(
         state = importState,
         onDismiss = viewModel::clearImportState
     )
+}
+
+/**
+ * 打开系统里的「应用信息 → 权限」页面。
+ *
+ * Android 没有公开的"直接打开应用权限页"的 Intent：
+ * `ACTION_APPLICATION_DETAILS_SETTINGS` 会落到应用信息页（权限是其中的一行），
+ * 这是各家 ROM 都能用的最接近的入口；失败再退到应用列表。
+ */
+private fun openAppSettings(context: android.content.Context) {
+    val packageUri = android.net.Uri.parse("package:" + context.packageName)
+    val candidates = listOf(
+        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+        android.content.Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+    )
+    candidates.forEach { intent ->
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    android.widget.Toast.makeText(
+        context,
+        context.getString(R.string.settings_open_settings_failed),
+        android.widget.Toast.LENGTH_SHORT
+    ).show()
 }
 
 /** 上下文预算的展示文案：0 表示不限制，其余按 K / M 折算 */

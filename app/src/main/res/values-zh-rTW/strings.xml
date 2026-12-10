@@ -406,4 +406,23 @@
     <string name="tts_speak">朗讀</string>
     <string name="tts_stop">停止朗讀</string>
     <string name="tts_unavailable">目前無法使用TTS</string>
+    <string name="settings_section_permissions">權限與隱私</string>
+    <string name="settings_manage_permissions">管理程式權限</string>
+    <string name="settings_manage_permissions_desc">管理 OpenDroidChat 在您裝置上的權限</string>
+    <string name="settings_open_settings_failed">無法開啟系統設定</string>
+    <string name="settings_permissions_list">已允許的應用程式權限</string>
+    <string name="settings_permissions_list_desc">查看哪些權限已授予、哪些尚未授予</string>
+    <string name="permissions_title">應用程式權限</string>
+    <string name="permissions_info">OpenDroidChat不會主動要求一次性啟用這些項目，請在使用過程中按需啟用。你也可以隨時關閉這些權限。</string>
+    <string name="permissions_granted">已授予</string>
+    <string name="permissions_not_granted">未授予</string>
+    <string name="permissions_footer">權限由系統統一管理，你需要轉到系統設定來管理應用程式權限。</string>
+    <string name="permissions_open_settings">開啟系統設定</string>
+    <string name="permission_storage_legacy">讀取儲存空間</string>
+    <string name="permission_storage_legacy_desc">Android 12 及以下，用於選擇圖片與檔案附件</string>
+    <string name="permission_media">存取照片</string>
+    <string name="permission_media_desc">從相簿選擇圖片作為附件傳送給模型</string>
+    <string name="permission_media_status_all">已允許存取全部照片</string>
+    <string name="permission_media_status_selected">僅允許存取你選取的照片</string>
+    <string name="permission_media_status_none">尚未授予，加入圖片時會請求</string>
 </resources>

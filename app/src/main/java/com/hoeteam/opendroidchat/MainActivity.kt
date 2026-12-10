@@ -76,6 +76,7 @@ import com.hoeteam.opendroidchat.ui.chat.ChatScreen
 import com.hoeteam.opendroidchat.ui.components.LegalConsentDialog
 import com.hoeteam.opendroidchat.ui.screens.ModelEditScreen
 import com.hoeteam.opendroidchat.ui.screens.ModelSettingsScreen
+import com.hoeteam.opendroidchat.ui.screens.PermissionsScreen
 import com.hoeteam.opendroidchat.ui.screens.SettingsScreen
 import com.hoeteam.opendroidchat.ui.screens.McpScreen
 import com.hoeteam.opendroidchat.ui.screens.McpServerEditScreen
@@ -294,6 +295,7 @@ object Destinations {
     const val LICENSE_SCREEN = "license_screen"
     const val ARG_MODEL_ID = "modelId"
     const val LEGAL_SCREEN = "legal"
+    const val PERMISSIONS_SCREEN = "app_permissions"
     const val MCP_SCREEN = "mcp_servers"
     const val MCP_EDIT = "edit_mcp/{serverId}"
     const val ARG_MCP_SERVER_ID = "serverId"
@@ -474,6 +476,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     themeMode = settingsThemeMode,
                     onThemeModeChange = { themeViewModel.setThemeMode(it) },
                     onNavigateToAbout = { navController.navigate(Destinations.ABOUT_SCREEN) }, // 导航到 About
+                    onNavigateToPermissions = { navController.navigate(Destinations.PERMISSIONS_SCREEN) },
                     onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) }, // 导航到 Chat
                     onBack = navigateBack
                 )
@@ -495,7 +498,12 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                 )
             }
 
-            // 7. 法律性和免责声明页面
+            // 7. 应用程序权限页
+            composable(Destinations.PERMISSIONS_SCREEN) {
+                PermissionsScreen(onBack = navigateBack)
+            }
+
+            // 8. 法律性和免责声明页面
             composable(Destinations.LEGAL_SCREEN) {
                 LegalScreen(
                     onBack = navigateBack // 返回到 AboutScreen
