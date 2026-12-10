@@ -3,7 +3,7 @@
 This document guides you through building a signed Release version APK for distribution and publishing.
 
 > [!NOTE]
-> 对于简体中文版本，请参阅 [Release版本构建指南[↗]](PERFORM_A_RELEASE_BUILD.md)
+> 对于简体中文版本，请参阅 [Release版本构建指南](PERFORM_A_RELEASE_BUILD.md)
 
 > [!NOTE]
 > **For Contributors**: Usually, you only need to build a Debug version for testing and don't need to follow this guide.  
@@ -14,7 +14,7 @@ This document guides you through building a signed Release version APK for distr
 
 ---
 
-## 📋 Prerequisites
+## Prerequisites
 
 - Basic build completed (refer to the Debug build steps in the main README)
 - JDK 11 or higher installed (includes the `keytool` utility)
@@ -22,7 +22,7 @@ This document guides you through building a signed Release version APK for distr
 
 ---
 
-## 🔑 Generate a Signing Keystore
+## Generate a Signing Keystore
 
 If you don't have a keystore yet, generate one using the following command:
 
@@ -46,7 +46,7 @@ The system will prompt you to enter the following information:
 
 ---
 
-## ⚙️ Configure Signing Information
+## Configure Signing Information
 
 ### Method 1: Using keystore.properties for Local Builds (Recommended)
 
@@ -113,7 +113,7 @@ Copy the output string to the `KEYSTORE_BASE64` Secret.
 
 ---
 
-## 🏗️ Build the Release Version
+## Build the Release Version
 
 ### Local Build
 
@@ -132,7 +132,7 @@ The project build script automatically handles the signing configuration:
 | Build Type | Behavior |
 |------------|----------|
 | **Debug Build** (`assembleDebug`) | Skips Release signing configuration, uses default Debug signature |
-| **Release Build** (`assembleRelease`) | Checks for existence of `keystore.properties`<br>✅ If exists: Uses configured signing information<br>⚠️ If not exists: Prints warning, uses Debug signature (for testing only) |
+| **Release Build** (`assembleRelease`) | Checks for existence of `keystore.properties`<br>If exists: Uses configured signing information<br>If not exists: Prints warning, uses Debug signature (for testing only) |
 
 > [!WARNING]
 > If `keystore.properties` does not exist, the Release build will **automatically fall back to using the Debug signature**.  
@@ -142,7 +142,7 @@ The project build script automatically handles the signing configuration:
 
 ---
 
-## 📂 Build Outputs
+## Build Outputs
 
 After a successful build, the Release APK is located at:
 
@@ -156,7 +156,7 @@ Generated files:
 
 ---
 
-## 🔍 Verify the Signature
+## Verify the Signature
 
 Use the following command to verify the APK signature:
 
@@ -172,7 +172,7 @@ Successful verification will show `jar verified`.
 
 ---
 
-## 🚨 Frequently Asked Questions
+## Frequently Asked Questions
 
 ### Q1: Build fails with "keystore.properties not found"
 **Cause**: The signing configuration file was not found  
@@ -208,15 +208,15 @@ This design ensures:
 
 ---
 
-## 📖 Related Documentation
+## Related Documentation
 
-- [Sign your app | Android Studio | Android Developers[↗]](https://developer.android.com/studio/publish/app-signing)
-- [Using secrets in GitHub Actions - GitHub Docs[↗]](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions)
-- [keytool Command Documentation[↗]](https://docs.oracle.com/javase/8/docs/technotes/tools/unix/keytool.html)
+- [Sign your app | Android Studio | Android Developers](https://developer.android.com/studio/publish/app-signing)
+- [Using secrets in GitHub Actions - GitHub Docs](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions)
+- [keytool Command Documentation](https://docs.oracle.com/javase/8/docs/technotes/tools/unix/keytool.html)
 
 ---
 
-## ✅ Pre-release Checklist
+## Pre-release Checklist
 
 - [ ] Keystore file securely backed up (offline storage)
 - [ ] Keystore passwords securely stored (password manager)

@@ -23,22 +23,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // 签名配置：只有真正存在 keystore.properties 时才创建 release 签名。
+    // 没有这个文件（F-Droid 的干净构建环境、CI 源码构建）时，release 退回 debug 签名，
+    // 保证项目能直接从源码产出 APK——F-Droid 会用他们自己的密钥重新签名。
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    val hasReleaseKeystore = keystorePropertiesFile.exists()
+
     signingConfigs {
-        create("release") {
-            val isReleaseBuild = gradle.startParameter.taskNames.any {
-                it.contains("release", ignoreCase = true)
-            }
-
-            // 如果是 debug 构建，直接跳过 release 签名配置
-            if (!isReleaseBuild) {
-                println("[INFO] Debug build detected, skipping release signing configuration")
-                return@create
-            }
-
-            // 只有 release 构建才需要配置签名
-            val keystorePropertiesFile = rootProject.file("keystore.properties")
-
-            if (keystorePropertiesFile.exists()) {
+        if (hasReleaseKeystore) {
+            create("release") {
                 println("[INFO] Found keystore.properties, using it for release signing")
                 val keystoreProperties = Properties()
                 keystoreProperties.load(keystorePropertiesFile.inputStream())
@@ -52,16 +45,16 @@ android {
                 storePassword = storePasswordProp ?: error("Store password not found in keystore.properties")
                 keyAlias = keyAliasProp ?: error("Key alias not found in keystore.properties")
                 keyPassword = keyPasswordProp ?: error("Key password not found in keystore.properties")
-            } else {
-                println("""
-                    |
-                    |⚠️  keystore.properties not found for release build
-                    |🔧 Using debug signing key for release (not recommended for production)
-                    |📖 To configure release signing, see CONTRIBUTING.md
-                    |
-                """.trimIndent())
-                // 不配置 signingConfig，让 release 构建使用 debug 签名
             }
+        } else {
+            println(
+                """
+                |
+                |[INFO] keystore.properties not found — release build falls back to the debug signing key.
+                |       This is expected for F-Droid / CI source builds; F-Droid re-signs with its own key.
+                |
+                """.trimIndent()
+            )
         }
     }
 
@@ -72,14 +65,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 如果 release signing 有配置就用，没有就用 debug 签名
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
 
         debug {
             isDebuggable = true
         }
     }
+
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

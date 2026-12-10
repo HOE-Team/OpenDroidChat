@@ -1,0 +1,1 @@
+一款可以在 Android 6+ 与 LLM API 聊天的 AI 聊天客户端，支持 MCP 调用和 OpenAI 兼容模型。

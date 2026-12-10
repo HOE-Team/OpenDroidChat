@@ -1,0 +1,4 @@
+* Read messages aloud with the system TTS engine
+* New "Permissions & privacy" settings section
+* New app permission overview page
+* Long-press menu and code block copy button

@@ -4,9 +4,7 @@
     <img width="150" src="images/odc-logo.png" alt="项目Logo">
 </div>
 
-<h3 align="center">一款为 Android 6+ 设计的开源、轻量级 LLM API 聊天客户端</h3>
-
-<p align="center"><s>哇还有API额度浪费装置</s></p>
+<h3 align="center">面向 Android 6+ 的开源 LLM API 聊天客户端</h3>
 
 <div align="center">
   
@@ -18,46 +16,46 @@
 </div>
 
 > [!IMPORTANT]
-> OpenDroidChat正处于危机！访问并了解 [KeepAndroidOpen[↗]](https://keepandroidopen.org)，反对 Google 强制验证所有 Android 开发者的政策 —— 这破坏了 Android 的开放根基
+> Google 正在推行的 Android 开发者验证政策会影响开源应用的分发，相关信息见 [KeepAndroidOpen](https://keepandroidopen.org)。
 
 > [!NOTE]
 > 程序翻译尚不完善，如果您有能力进行 OpenDroidChat 项目的本土化，欢迎向我们发送 [Pull Request](https://github.com/HOE-Team/OpenDroidChat/pulls)。
 
-## 🔨 技术栈
+## 技术栈
 
-* [**Kotlin**[↗]](https://kotlinlang.org/) — 主要编程语言
-* [**Jetpack Compose**[↗]](https://developer.android.com/jetpack/compose) — 声明式 UI 框架
-* [**Material Design 3 (M3)**[↗]](https://m3.material.io/) — 原生 GUI 设计实现
-* [**Gradle**[↗]](https://gradle.org/) — 构建工具
-* [**Ktor**[↗]](https://ktor.io/) — HTTP 客户端，负责与 LLM API / MCP 服务器通信
-* [**kotlinx.serialization**[↗]](https://github.com/Kotlin/kotlinx.serialization) — 请求与响应数据的 JSON 序列化
-* [**AndroidX DataStore**[↗]](https://developer.android.com/topic/libraries/architecture/datastore) — 配置、偏好与启动行为存储
-* [**multiplatform-markdown-renderer**[↗]](https://github.com/mikepenz/multiplatform-markdown-renderer) — 纯 Compose Markdown 渲染（代码高亮 / 图片加载）
+* [**Kotlin**](https://kotlinlang.org/) — 主要编程语言
+* [**Jetpack Compose**](https://developer.android.com/jetpack/compose) — 声明式 UI 框架
+* [**Material Design 3 (M3)**](https://m3.material.io/) — 界面设计规范
+* [**Gradle**](https://gradle.org/) — 构建工具
+* [**Ktor**](https://ktor.io/) — HTTP 客户端，负责与 LLM API / MCP 服务器通信
+* [**kotlinx.serialization**](https://github.com/Kotlin/kotlinx.serialization) — 请求与响应数据的 JSON 序列化
+* [**AndroidX DataStore**](https://developer.android.com/topic/libraries/architecture/datastore) — 配置、偏好与启动行为存储
+* [**multiplatform-markdown-renderer**](https://github.com/mikepenz/multiplatform-markdown-renderer) — 纯 Compose Markdown 渲染（代码高亮 / 图片加载）
 
-## ✨ 特性
+## 特性
 
-### 💬 对话与模型
+### 对话与模型
 
 * 支持 Android 6.0（API 等级 23）及以上版本
-* 原生、美观的 Material 3 Expressive 界面，支持深色模式与页面切换动画
+* Material 3 界面，支持深色模式与页面切换动画
 * 内置 OpenAI / Azure OpenAI、Google Gemini（OpenAI 兼容端点）、DeepSeek、Dashscope（阿里云百炼），并支持自定义 OpenAI 兼容 API；统一使用 `/chat/completions` 与标准 tool calling
-* 支持流式（打字机）与非流式输出
+* 支持流式与非流式输出
 * 思考模式：展示模型推理过程，可按提供商配置思考深度
-* **Markdown 消息渲染**（标题、列表、表格、链接、图片），代码块语法高亮，流式输出平滑
-* 消息编辑、重新生成、一键复制
+* Markdown 消息渲染（标题、列表、表格、链接、图片），代码块语法高亮，支持流式输出
+* 消息编辑、重新生成、复制
 * 长按消息可呼出菜单（复制 / 选择文本 / 朗读 / 重新生成），代码块带语言标识与「复制」按钮
 * 朗读回答（系统 TTS，可随时停止；引擎或语音包不可用时会明确提示）
 * 可将图片、文本 / 代码文件作为上下文发送给模型（多选上传、拍照、点击预览）
 * 每条对话可单独选择模型：模型配置页选的是新对话的「默认模型」，聊天页顶栏可随时切换
 
-### 🧰 MCP 工具调用
+### MCP 工具调用
 
 * 支持添加多个 [MCP（Model Context Protocol）](https://modelcontextprotocol.io/) 服务器
 * 可按模型单独开关「允许调用 MCP 服务器」
 * 对话中展示工具调用记录：服务器、工具名称、耗时与错误信息
 * 使用 OpenAI 标准 tool calling（`tools` / `tool_calls` / `tool` 消息），模型不支持时自动回退到文本协议
 
-### 🗂️ 历史对话
+### 历史对话
 
 * 对话会自动保存在本机，无需手动保存
 * 点击聊天页左上角菜单按钮打开侧边抽屉，随时查看、继续或删除历史对话
@@ -68,7 +66,7 @@
 * 支持删除单条会话、清空全部记录，最多保留最近 100 条会话
 * 「启动时恢复上次对话」可在设置中开启；默认每次启动都从新对话开始
 
-### 🔒 隐私与安全
+### 隐私与安全
 
 * API Key 使用 Android Keystore 加密后保存
 * 所有配置与对话仅存储在本机应用私有目录，不含云同步
@@ -76,7 +74,7 @@
 * 不包含统计、广告或遥测 SDK
 * 首次启动需阅读并同意法律与隐私政策，不同意可直接退出应用
 
-### ⚙️ 设置
+### 设置
 
 * 深色模式
 * 界面语言：跟随系统 / 简体中文 / 繁體中文 / English
@@ -98,7 +96,7 @@
 >
 > Claude 原生协议已移除；如需使用，请通过自定义 OpenAI 兼容网关接入。
 
-## 🔐 隐私与数据
+## 隐私与数据
 
 OpenDroidChat 不需要账号，也不会收集任何用户数据：
 
@@ -112,17 +110,22 @@ OpenDroidChat 不需要账号，也不会收集任何用户数据：
 
 完整条款可在应用内「设置 → 关于 → 法律与隐私政策」中查看。
 
-## 🛡️ 安全
+## 分发
+
+- Releases 提供 APK；Nightly 由 CI 构建
+- 上架 F-Droid 的准备状态、元数据与提交清单见 [docs/FDROID.md](docs/FDROID.md)
+
+## 安全
 
 安全问题请通过仓库 **Security → Advisories → Report a vulnerability** 私密报告，详见 [SECURITY.md](SECURITY.md)。
 
-## 📥 安装
+## 安装
 
-1. 从 [Releases[↗]](https://github.com/HOE-Team/OpenDroidChat/releases) 下载APK 文件
+1. 从 [Releases](https://github.com/HOE-Team/OpenDroidChat/releases) 下载APK 文件
 2. (建议) 校验安装包完整性
 3. 使用软件安装器安装
 
-## 🛠️ 从源代码构建
+## 从源代码构建
 
 确保已安装 **Android Studio** 或 **Gradle**，以及 **JDK 17 或更高版本**（推荐 JDK 21）。
 
@@ -131,7 +134,7 @@ OpenDroidChat 不需要账号，也不会收集任何用户数据：
 > * 你可能需要使用 VPN 或代理来下载 Gradle 使用的外部资源。
 > * 你可能需要一台性能足够的计算机来完成编译。
 
-### 🔧 基本构建（Debug 版本）
+### 基本构建（Debug 版本）
 
 ```bash
 # 克隆仓库
@@ -145,9 +148,9 @@ gradlew.bat assembleDebug   # Windows
 
 构建成功后，APK 位于 `app/build/outputs/apk/`。
 
-**如果要执行Release构建，请参阅 [Release构建指南[↗]](docs/PERFORM_A_RELEASE_BUILD.md)**
+**如果要执行Release构建，请参阅 [Release构建指南](docs/PERFORM_A_RELEASE_BUILD.md)**
 
-### 🧪 运行测试
+### 运行测试
 
 ```bash
 # JVM 单元测试
@@ -157,7 +160,7 @@ gradlew.bat assembleDebug   # Windows
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-## 📁 项目结构
+## 项目结构
 
 ```
 project/
@@ -179,7 +182,7 @@ project/
 └─ README.md            # 项目说明
 ```
 
-## 🚀 使用方法
+## 使用方法
 
 ### 首次启动
 
@@ -213,21 +216,21 @@ project/
 2. 在模型配置中开启「允许调用 MCP 服务器」
 3. 对话时模型会自动请求工具，聊天界面会展示每次调用的服务器、工具与耗时
 
-## 🤝 贡献
+## 贡献
 
-我们欢迎各种形式的贡献！请参阅 [CODE_OF_CONDUCT.md[↗]](CODE_OF_CONDUCT.md) 了解贡献者行为准则。 
+欢迎任何形式的贡献。请参阅 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) 了解贡献者行为准则。 
 
 欢迎提交：
-- 🐛 Issue - 报告错误或提出新功能建议  
-- 🔧 Pull Request - 直接贡献代码改进
+- Issue - 报告错误或提出新功能建议
+- Pull Request - 提交代码改进
 
-## 💬 群组
+## 群组
 欢迎加入OpenDroidChat Bug反馈/交流群，你可以在这里交流和反馈问题。  
-你可以通过搜索群号（887447099）的方式或者点击[这里[↗]](https://qun.qq.com/universal-share/share?ac=1&authKey=DMse5JOJpU4DQbDSXq81177Otr2MtUkJYowAZqhb1AZXkk%2BqV5ZxK7iWaYHbzk3k&busi_data=eyJncm91cENvZGUiOiI4ODc0NDcwOTkiLCJ0b2tlbiI6IjRORVV5VnZpeXRzYjlPOHBBYWViZzJFSkRQeXdLakJFcG9CVU9zbnBYOXJMbGk5RDNHZ3JQbE9iZWU5V1l4MjkiLCJ1aW4iOiI4NTc3MTMxNTAifQ%3D%3D&data=DppwomuajQ62pIIxMwmGWzYlXV0Evn50pE4LwSxUviqpF8mva5LDqOnX3b2WY3Z0cklTpnahpMvCok-VcL6dfA&svctype=4&tempid=h5_group_info)加入群聊。  
+你可以通过搜索群号（887447099）的方式或者点击[这里](https://qun.qq.com/universal-share/share?ac=1&authKey=DMse5JOJpU4DQbDSXq81177Otr2MtUkJYowAZqhb1AZXkk%2BqV5ZxK7iWaYHbzk3k&busi_data=eyJncm91cENvZGUiOiI4ODc0NDcwOTkiLCJ0b2tlbiI6IjRORVV5VnZpeXRzYjlPOHBBYWViZzJFSkRQeXdLakJFcG9CVU9zbnBYOXJMbGk5RDNHZ3JQbE9iZWU5V1l4MjkiLCJ1aW4iOiI4NTc3MTMxNTAifQ%3D%3D&data=DppwomuajQ62pIIxMwmGWzYlXV0Evn50pE4LwSxUviqpF8mva5LDqOnX3b2WY3Z0cklTpnahpMvCok-VcL6dfA&svctype=4&tempid=h5_group_info)加入群聊。  
 
 如有任何疑问，请发送邮件到 hoe_software_team@outlook.com
 
-## 🔧 开发人员内容
+## 开发人员内容
 1. 如要构建 Release APK，请参阅 [Release 版本构建指南 (简体中文)](https://github.com/HOE-Team/OpenDroidChat/blob/main/docs/PERFORM_A_RELEASE_BUILD.md)，如果已经熟悉了 Release 构建流程，可忽略此条提示。
 
 2. OpenDroidChat 使用的 JKS 密钥文件指纹：  
@@ -237,9 +240,9 @@ project/
     - **新证书指纹（当前生效）**：
         4B:F3:B1:FF:B1:6B:1C:AB:CA:6C:C4:5B:DA:B0:84:4E:48:A9:EA:BC:0A:07:BC:36:CD:71:D0:8E:5A:E7:93:FB
 
-## 📄 许可证
+## 许可证
 
-本项目基于 [MIT License[↗]](LICENSE) 开源。
+本项目基于 [MIT License](LICENSE) 开源。
 
 > [!NOTE]
 > 这份许可证意味着：
@@ -255,7 +258,7 @@ project/
 > ### 著作权声明
 > OpenDroidChat Geometry 系列徽标为 HOE Team 所有，受法律保护。未经明确书面授权，不得用于商业用途或进行修改后使用。
 > 
-> 旧式应用图标（OpenDroidChat Bugdroid-Say）由[ChatGPT[↗]](https://chatgpt.com)生成，使用CC BY-NC-SA协议开放
+> 旧式应用图标（OpenDroidChat Bugdroid-Say）由[ChatGPT](https://chatgpt.com)生成，使用CC BY-NC-SA协议开放
 
 > [!NOTE]
 > 由于HOE Team开发人员错误的Git操作，导致了安全问题的发生，现已重新创建仓库以消除安全问题，对各贡献者及开发者带来的不便还请谅解，HOE Team将在今后的开发中避免此类安全问题的再次发生。  

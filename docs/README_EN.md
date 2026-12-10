@@ -4,9 +4,7 @@
     <img width="150" src="../images/odc-logo.png" alt="Project Logo">
 </div>
 
-<h3 align="center">An open-source, lightweight LLM API chat client for Android 6+</h3>
-
-<p align="center"><s>Wow, even an API quota waster app</s></p>
+<h3 align="center">An open-source LLM API chat client for Android 6+</h3>
 
 <div align="center">
   
@@ -18,44 +16,44 @@
 </div>
 
 > [!IMPORTANT]
-> OpenDroidChat is in crisis! Visit  and learn about [KeepAndroidOpen[↗]](https://keepandroidopen.org) — oppose Google’s policy of forcing mandatory verification for all Android developers, which undermines the open foundation of Android.
+> Google's developer verification policy affects distribution of open-source Android apps; see [KeepAndroidOpen](https://keepandroidopen.org).
 
 > [!NOTE]
-> The program translation is not yet complete. If you are able to help localize the OpenDroidChat project, feel free to send us a [Pull Request[↗]](https://github.com/HOE-Team/OpenDroidChat/pulls).
+> The program translation is not yet complete. If you are able to help localize the OpenDroidChat project, feel free to send us a [Pull Request](https://github.com/HOE-Team/OpenDroidChat/pulls).
 
-## 🔨 Tech Stack
+## Tech Stack
 
-* [**Kotlin**[↗]](https://kotlinlang.org/) — Primary programming language
-* [**Jetpack Compose**[↗]](https://developer.android.com/jetpack/compose) — Declarative UI framework
-* [**Material Design 3 (M3)**[↗]](https://m3.material.io/) — Native GUI design implementation
-* [**Gradle**[↗]](https://gradle.org/) — Build tool
-* [**Ktor**[↗]](https://ktor.io/) — HTTP client for communicating with LLM APIs and MCP servers
-* [**kotlinx.serialization**[↗]](https://github.com/Kotlin/kotlinx.serialization) — JSON serialization for request and response payloads
-* [**AndroidX DataStore**[↗]](https://developer.android.com/topic/libraries/architecture/datastore) — Settings, preferences, and launch behavior storage
-* [**multiplatform-markdown-renderer**[↗]](https://github.com/mikepenz/multiplatform-markdown-renderer) — pure-Compose Markdown rendering (syntax highlighting / image loading)
+* [**Kotlin**](https://kotlinlang.org/) — Primary programming language
+* [**Jetpack Compose**](https://developer.android.com/jetpack/compose) — Declarative UI framework
+* [**Material Design 3 (M3)**](https://m3.material.io/) — UI design system
+* [**Gradle**](https://gradle.org/) — Build tool
+* [**Ktor**](https://ktor.io/) — HTTP client for communicating with LLM APIs and MCP servers
+* [**kotlinx.serialization**](https://github.com/Kotlin/kotlinx.serialization) — JSON serialization for request and response payloads
+* [**AndroidX DataStore**](https://developer.android.com/topic/libraries/architecture/datastore) — Settings, preferences, and launch behavior storage
+* [**multiplatform-markdown-renderer**](https://github.com/mikepenz/multiplatform-markdown-renderer) — pure-Compose Markdown rendering (syntax highlighting / image loading)
 
-## ✨ Features
+## Features
 
-### 💬 Chat & Models
+### Chat & Models
 
 * Supports Android 6.0 (API level 23) and above
-* Native, beautiful Material 3 Expressive UI with dark mode and page transitions
+* Material 3 interface with dark mode and page transitions
 * Built-in OpenAI / Azure OpenAI, Google Gemini (OpenAI-compatible endpoint), DeepSeek, Dashscope (Aliyun Bailian), plus custom OpenAI-compatible API support; all use `/chat/completions` and standard tool calling
 * Streaming (typewriter) and non-streaming output
 * Thinking mode with a visible reasoning process and per-provider reasoning effort
-* **Markdown message rendering** (headings, lists, tables, links, images) with code syntax highlighting and smooth streaming
+* Markdown message rendering (headings, lists, tables, links, images) with code syntax highlighting and streaming output
 * Edit messages, regenerate replies, and copy with one tap
 * Attach images, text or code files as context (multi-select, camera capture, tap to preview)
 * Each conversation can pick its own model: the Models page sets the default for new chats, and the chat header switches it anytime
 
-### 🧰 MCP Tool Calls
+### MCP Tool Calls
 
 * Add multiple [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) servers
 * Toggle “allow MCP server calls” per model
 * Tool call records (server, tool, duration, errors) are shown inside the conversation
 * Uses OpenAI-standard tool calling (`tools` / `tool_calls` / `tool` messages), with automatic fallback to the text protocol for older models
 
-### 🗂️ Chat History
+### Chat History
 
 * Conversations are saved locally and automatically
 * The menu button in the top-left corner opens a side drawer to browse, continue, or delete conversations
@@ -66,7 +64,7 @@
 * Delete a single conversation or clear all of them; the most recent 100 conversations are kept
 * “Resume last conversation on launch” can be enabled in Settings; by default every launch starts a new chat
 
-### 🔒 Privacy & Security
+### Privacy & Security
 
 * API keys are encrypted with the Android Keystore before being stored
 * All settings and conversations stay in the app's private storage; there is no cloud sync
@@ -74,7 +72,7 @@
 * No analytics, advertising, or telemetry SDKs
 * On first launch you must read and accept the Legal & Privacy Policy; declining exits the app
 
-### ⚙️ Settings
+### Settings
 
 * Dark mode
 * App language: follow system / Simplified Chinese / Traditional Chinese / English
@@ -96,7 +94,7 @@
 >
 > The native Claude protocol has been removed; use a custom OpenAI-compatible gateway if needed.
 
-## 🔐 Privacy & Data
+## Privacy & Data
 
 OpenDroidChat requires no account and does not collect any user data:
 
@@ -110,13 +108,13 @@ OpenDroidChat requires no account and does not collect any user data:
 
 The full terms are available in the app under “Settings → About → Legal & Privacy”.
 
-## 📥 Installation
+## Installation
 
-1. Download the APK file from [Releases[↗]](https://github.com/HOE-Team/OpenDroidChat/releases)
+1. Download the APK file from [Releases](https://github.com/HOE-Team/OpenDroidChat/releases)
 2. (Recommended) Verify the integrity of the installation package
 3. Install it using any package installer
 
-## 🛠️ Building from Source
+## Building from Source
 
 Ensure you have **Android Studio** or **Gradle**, and **JDK 17 or newer** (JDK 21 recommended).
 
@@ -125,7 +123,7 @@ Ensure you have **Android Studio** or **Gradle**, and **JDK 17 or newer** (JDK 2
 > * You may need a VPN or proxy to download external resources required by Gradle.
 > * You may need a computer with sufficient performance to complete the build.
 
-### 🔧 Basic Build (Debug Version)
+### Basic Build (Debug Version)
 
 ```bash
 # Clone the repository
@@ -139,9 +137,9 @@ gradlew.bat assembleDebug   # Windows
 
 After a successful build, the APK will be located in `app/build/outputs/apk/`.
 
-**For Release builds, please refer to the [Release Build Guide[↗]](PERFORM_A_RELEASE_BUILD_EN.md)**
+**For Release builds, please refer to the [Release Build Guide](PERFORM_A_RELEASE_BUILD_EN.md)**
 
-### 🧪 Running Tests
+### Running Tests
 
 ```bash
 # JVM unit tests
@@ -151,7 +149,7 @@ After a successful build, the APK will be located in `app/build/outputs/apk/`.
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 project/
@@ -173,7 +171,7 @@ project/
 └─ README.md            # Project README
 ```
 
-## 🚀 Usage
+## Usage
 
 ### First Launch
 
@@ -191,7 +189,7 @@ project/
 
 * Type a message and send it; tap **+** on the left of the input box to attach images, text or code files (multi-select; images can be captured with the camera and tapped to preview)
 * Tap the model name in the header (with the ▾ hint) to switch the model for this conversation
-* Every message offers edit, regenerate, and copy actions; long-press opens a menu (copy / select text / read aloud / regenerate), and code blocks carry a language label with a copy button
+* Every message supports edit, regenerate and copy; long-press opens a menu (copy / select text / read aloud / regenerate); code blocks show a language label and a copy button
 * Read answers aloud through the system TTS engine (stop any time; the app tells you when no engine or voice data is available)
 * With thinking enabled, expand the block to read the model's reasoning
 
@@ -208,21 +206,21 @@ project/
 2. Enable “Allow MCP server calls” in the model configuration
 3. During a conversation the model requests tools automatically, and each call's server, tool, and duration are shown in the chat
 
-## 🤝 Contributing
+## Contributing
 
-We welcome contributions of all forms! Please see [CODE_OF_CONDUCT.md[↗]](../CODE_OF_CONDUCT.md) for our contributor code of conduct.
+Contributions are welcome. Please see [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) for our contributor code of conduct.
 
 Feel free to submit:
-- 🐛 Issues - to report bugs or suggest new features
-- 🔧 Pull Requests - to directly contribute code improvements
+- Issues - to report bugs or suggest new features
+- Pull Requests - to directly contribute code improvements
 
-## 💬 Community Group
+## Community Group
 Welcome to join the OpenDroidChat Bug Feedback/Discussion group, where you can communicate and report issues.  
-You can join by searching for the group number (`887447099`) on QQ or by clicking [here[↗]](https://qun.qq.com/universal-share/share?ac=1&authKey=DMse5JOJpU4DQbDSXq81177Otr2MtUkJYowAZqhb1AZXkk%2BqV5ZxK7iWaYHbzk3k&busi_data=eyJncm91cENvZGUiOiI4ODc0NDcwOTkiLCJ0b2tlbiI6IjRORVV5VnZpeXRzYjlPOHBBYWViZzJFSkRQeXdLakJFcG9CVU9zbnBYOXJMbGk5RDNHZ3JQbE9iZWU5V1l4MjkiLCJ1aW4iOiI4NTc3MTMxNTAifQ%3D%3D&data=DppwomuajQ62pIIxMwmGWzYlXV0Evn50pE4LwSxUviqpF8mva5LDqOnX3b2WY3Z0cklTpnahpMvCok-VcL6dfA&svctype=4&tempid=h5_group_info) to join the group.  
+You can join by searching for the group number (`887447099`) on QQ or by clicking [here](https://qun.qq.com/universal-share/share?ac=1&authKey=DMse5JOJpU4DQbDSXq81177Otr2MtUkJYowAZqhb1AZXkk%2BqV5ZxK7iWaYHbzk3k&busi_data=eyJncm91cENvZGUiOiI4ODc0NDcwOTkiLCJ0b2tlbiI6IjRORVV5VnZpeXRzYjlPOHBBYWViZzJFSkRQeXdLakJFcG9CVU9zbnBYOXJMbGk5RDNHZ3JQbE9iZWU5V1l4MjkiLCJ1aW4iOiI4NTc3MTMxNTAifQ%3D%3D&data=DppwomuajQ62pIIxMwmGWzYlXV0Evn50pE4LwSxUviqpF8mva5LDqOnX3b2WY3Z0cklTpnahpMvCok-VcL6dfA&svctype=4&tempid=h5_group_info) to join the group.  
 
 For any inquiries, please email hoe_software_team@outlook.com
 
-## 🔧 Developer Content
+## Developer Content
 1. To build a Release APK, please refer to the [Release Build Guide (Simplified Chinese)](https://github.com/HOE-Team/OpenDroidChat/blob/main/docs/PERFORM_A_RELEASE_BUILD.md). If you are already familiar with the Release build process, you can ignore this tip.
 
 2. JKS keystore fingerprint used by OpenDroidChat:  
@@ -232,9 +230,9 @@ Please verify the authenticity of the application using the following SHA-256 fi
     - **New certificate fingerprint (currently active)**:
         4B:F3:B1:FF:B1:6B:1C:AB:CA:6C:C4:5B:DA:B0:84:4E:48:A9:EA:BC:0A:07:BC:36:CD:71:D0:8E:5A:E7:93:FB
 
-## 📄 License
+## License
 
-This project is open-sourced under the [MIT License[↗]](../LICENSE).
+This project is open-sourced under the [MIT License](../LICENSE).
 
 > [!NOTE]
 > This license means:
@@ -250,7 +248,7 @@ Copyright © 2025-2026 HOE Team. All rights reserved.
 > ### Copyright Notice
 > The OpenDroidChat Geometry series logos are owned by HOE Team and protected by law. They may not be used for commercial purposes or modified without explicit written authorization.
 > 
-> The old app icon (OpenDroidChat Bugdroid-Say) was generated by [ChatGPT[↗]](https://chatgpt.com) and is open under the CC BY-NC-SA license.
+> The old app icon (OpenDroidChat Bugdroid-Say) was generated by [ChatGPT](https://chatgpt.com) and is open under the CC BY-NC-SA license.
 
 > [!NOTE]
 > Due to an erroneous Git operation by the HOE Team developers, a security issue occurred. The repository has been recreated to eliminate this security concern. We apologize for any inconvenience caused to contributors and developers. The HOE Team will take measures to prevent such security issues in future development.  

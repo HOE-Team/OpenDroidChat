@@ -1,7 +1,5 @@
 [versions]
 agp = "9.4.1"
-composeMarkdown = "1.6.0"
-githubComposeMarkdown = "0.3.7"
 ioKtorKtorClientCore4 = "2.3.11"
 ioKtorKtorClientAndroid4 = "2.3.11"
 ioKtorKtorClientContentNegotiation4 = "2.3.11"
@@ -18,7 +16,6 @@ activityCompose = "1.8.0"
 composeBom = "2024.04.01"
 navigationCompose = "2.7.7"
 lifecycleViewmodelCompose = "2.8.2"
-markwon = "4.6.2"
 appcompat = "1.8.0"
 markdownRenderer = "0.46.0"
 kotlinStdlib = "2.2.10"
@@ -29,8 +26,6 @@ androidx-datastore-datastore-preferences6 = { module = "androidx.datastore:datas
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycleViewmodelCompose" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 com-google-code-gson-gson6 = { module = "com.google.code.gson:gson", version.ref = "comGoogleCodeGsonGson4" }
-compose-markdown = { module = "org.jetbrains.compose.extras:compose-markdown", version.ref = "composeMarkdown" }
-github-compose-markdown = { module = "com.github.jeziellago:compose-markdown", version.ref = "githubComposeMarkdown" }
 io-ktor-ktor-serialization-kotlinx-json6 = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ioKtorKtorSerializationKotlinxJson4" }
 io-ktor-ktor-client-content-negotiation6 = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ioKtorKtorClientContentNegotiation4" }
 io-ktor-ktor-client-android6 = { module = "io.ktor:ktor-client-android", version.ref = "ioKtorKtorClientAndroid4" }
@@ -52,7 +47,6 @@ androidx-material3 = { group = "androidx.compose.material3", name = "material3" 
 androidx-material-icons-core = { module = "androidx.compose.material:material-icons-core" }
 androidx-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
-markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
 # Compose 原生 Markdown 渲染（替代 Markwon 的 AndroidView 方案）
 multiplatform-markdown-renderer = { module = "com.mikepenz:multiplatform-markdown-renderer", version.ref = "markdownRenderer" }
 multiplatform-markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }

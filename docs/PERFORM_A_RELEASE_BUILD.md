@@ -3,7 +3,7 @@
 本文档指导您如何构建签名的 Release 版本 APK，用于分发和发布。
 
 > [!NOTE]
-> For the English version of this document, please refer to [Perform a Release Build[↗]](PERFORM_A_RELEASE_BUILD_EN.md)
+> For the English version of this document, please refer to [Perform a Release Build](PERFORM_A_RELEASE_BUILD_EN.md)
 
 > [!NOTE]
 > **对于贡献者**：通常您只需要构建 Debug 版本进行测试，无需关注本指南。  
@@ -14,7 +14,7 @@
 
 ---
 
-## 📋 前置要求
+## 前置要求
 
 - 已完成基本构建（参考主 README 中的 Debug 构建步骤）
 - 已安装 JDK 11 或更高版本（包含 `keytool` 工具）
@@ -22,7 +22,7 @@
 
 ---
 
-## 🔑 生成签名密钥库
+## 生成签名密钥库
 
 如果您还没有密钥库，请使用以下命令生成：
 
@@ -46,7 +46,7 @@ keytool -genkey -v -keystore release.keystore -alias release -keyalg RSA -keysiz
 
 ---
 
-## ⚙️ 配置签名信息
+## 配置签名信息
 
 ### 方法一：本地构建使用 keystore.properties（推荐）
 
@@ -113,7 +113,7 @@ base64 -w 0 release.keystore
 
 ---
 
-## 🏗️ 构建 Release 版本
+## 构建 Release 版本
 
 ### 本地构建
 
@@ -132,7 +132,7 @@ gradlew.bat assembleRelease
 | 构建类型 | 行为 |
 |---------|------|
 | **Debug 构建** (`assembleDebug`) | 跳过 Release 签名配置，使用默认 Debug 签名 |
-| **Release 构建** (`assembleRelease`) | 检查是否存在 `keystore.properties`<br>✅ 存在：使用配置的签名信息<br>⚠️ 不存在：打印警告，使用 Debug 签名（仅用于测试） |
+| **Release 构建** (`assembleRelease`) | 检查是否存在 `keystore.properties`<br>存在：使用配置的签名信息<br>不存在：打印警告，使用 Debug 签名（仅用于测试） |
 
 > [!WARNING]
 > 如果 `keystore.properties` 不存在，Release 构建会**自动降级使用 Debug 签名**。  
@@ -142,7 +142,7 @@ gradlew.bat assembleRelease
 
 ---
 
-## 📂 构建产物
+## 构建产物
 
 构建成功后，Release APK 位于：
 
@@ -156,7 +156,7 @@ app/build/outputs/apk/release/
 
 ---
 
-## 🔍 验证签名
+## 验证签名
 
 使用以下命令验证 APK 签名：
 
@@ -172,7 +172,7 @@ jarsigner -verify -verbose -certs app\build\outputs\apk\release\app-release.apk
 
 ---
 
-## 🚨 常见问题
+## 常见问题
 
 ### Q1: 构建失败，提示 "keystore.properties not found"
 **原因**：没有找到签名配置文件  
@@ -208,15 +208,15 @@ jarsigner -verify -verbose -certs app\build\outputs\apk\release\app-release.apk
 
 ---
 
-## 📖 相关文档
+## 相关文档
 
-- [为应用签名 | Android Studio | Android Developers[↗]](https://developer.android.google.cn/studio/publish/app-signing?hl=zh-cn)
-- [在 GitHub Actions 中使用机密 - GitHub文档[↗]](https://docs.github.com/zh/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
-- [keytool 命令文档(英文)[↗]](https://docs.oracle.com/javase/8/docs/technotes/tools/unix/keytool.html)
+- [为应用签名 | Android Studio | Android Developers](https://developer.android.google.cn/studio/publish/app-signing?hl=zh-cn)
+- [在 GitHub Actions 中使用机密 - GitHub文档](https://docs.github.com/zh/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+- [keytool 命令文档(英文)](https://docs.oracle.com/javase/8/docs/technotes/tools/unix/keytool.html)
 
 ---
 
-## ✅ 发布前检查清单
+## 发布前检查清单
 
 - [ ] 密钥库文件已安全备份（离线存储）
 - [ ] 密钥库密码已妥善保管（密码管理器）

@@ -11,9 +11,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
-}
+// 不引入 foojay 之类的工具链解析插件：F-Droid 用固定 JDK 构建，
+// 构建期自动下载 JDK 会被视为额外的二进制来源。
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -21,7 +21,6 @@ dependencyResolutionManagement {
         //maven("https://maven.aliyun.com/repository/public/")
         google()
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
     }
 }
 
