@@ -28,6 +28,14 @@ data class McpToolCall(
 /**
  * 一次 MCP 工具调用的执行结果。
  */
+/** 「测试连接」的结果 */
+data class McpProbeResult(
+    val success: Boolean,
+    val toolCount: Int,
+    val elapsedMs: Int,
+    val error: String?
+)
+
 data class McpToolResult(
     val text: String,
     val isError: Boolean = false
@@ -66,6 +74,16 @@ class McpClient {
     /** 每个服务器一套会话；同一次对话里的 listTools / callTool 复用 */
     private val sessions = mutableMapOf<String, Session>()
 
+    /**
+     * 工具列表缓存。
+     *
+     * 之前每次发消息都会对所有启用的服务器重新 initialize + tools/list，
+     * 开了 MCP 之后每条消息都要多等几轮握手。现在按服务器缓存，
+     * 缓存键包含 id / url / apiKey，配置一改自然失效。
+     */
+    private val toolsCache = mutableMapOf<String, List<McpTool>>()
+    private val toolsCacheLock = Any()
+
     private var nextRequestId = 1
 
     private data class Session(
@@ -90,8 +108,74 @@ class McpClient {
      *
      * 按规范通过 `nextCursor` 翻页，避免只拿到第一页工具。
      */
-    suspend fun listTools(server: McpServer): List<McpTool> {
-        val session = runCatching { ensureSession(server) }.getOrNull() ?: return emptyList()
+    suspend fun listTools(server: McpServer, forceRefresh: Boolean = false): List<McpTool> {
+        val key = cacheKey(server)
+        if (!forceRefresh) {
+            synchronized(toolsCacheLock) { toolsCache[key] }?.let { return it }
+        }
+
+        return runCatching {
+            fetchTools(server)
+        }.getOrElse {
+            // 取工具失败时：有旧缓存就用旧的（会话过期、临时网络抖动都还能继续用），否则跳过该服务器
+            synchronized(toolsCacheLock) { toolsCache[key] } ?: emptyList()
+        }.also { tools ->
+            if (tools.isNotEmpty()) {
+                synchronized(toolsCacheLock) { toolsCache[key] = tools }
+            }
+        }
+    }
+
+    /** 这个服务器的工具是否已经在缓存里（命中时不需要再握手） */
+    fun isCached(server: McpServer): Boolean =
+        synchronized(toolsCacheLock) { toolsCache.containsKey(cacheKey(server)) }
+
+    /** 清掉某个服务器的缓存（配置变更、删除、或手动重测时调用） */
+    fun invalidateServer(serverId: String) {
+        synchronized(toolsCacheLock) {
+            toolsCache.keys.removeAll { it.startsWith(serverId + "|") }
+        }
+    }
+
+    /** 测试一个服务器：强制重新握手并拉取工具列表 */
+    suspend fun probe(server: McpServer): McpProbeResult {
+        val startedAt = System.currentTimeMillis()
+        // 强制走一次完整握手，避免命中旧会话/旧缓存得出“假成功”
+        synchronized(sessions) { sessions.remove(server.url) }
+        invalidateServer(server.id)
+
+        val result = runCatching { fetchTools(server) }
+        val elapsed = (System.currentTimeMillis() - startedAt).toInt()
+        return result.fold(
+            onSuccess = { tools ->
+                if (tools.isNotEmpty()) {
+                    synchronized(toolsCacheLock) { toolsCache[cacheKey(server)] = tools }
+                    McpProbeResult(success = true, toolCount = tools.size, elapsedMs = elapsed, error = null)
+                } else {
+                    McpProbeResult(
+                        success = false,
+                        toolCount = 0,
+                        elapsedMs = elapsed,
+                        error = "服务器没有返回任何工具"
+                    )
+                }
+            },
+            onFailure = { error ->
+                McpProbeResult(
+                    success = false,
+                    toolCount = 0,
+                    elapsedMs = elapsed,
+                    error = error.message ?: error.javaClass.simpleName
+                )
+            }
+        )
+    }
+
+    private fun cacheKey(server: McpServer): String =
+        server.id + "|" + server.url + "|" + server.apiKey.hashCode()
+
+    private suspend fun fetchTools(server: McpServer): List<McpTool> {
+        val session = ensureSession(server)
 
         val tools = mutableListOf<McpTool>()
         var cursor: String? = null
@@ -102,7 +186,12 @@ class McpClient {
             val params = cursor?.takeIf { it.isNotBlank() }?.let { value ->
                 buildJsonObject { put("cursor", value) }
             }
-            val response = runCatching { rpc(server, session, "tools/list", params) }.getOrNull() ?: break
+            // 第一页必须成功（失败要让 probe 拿到真实错误），翻页失败则保留已取到的部分
+            val response = if (page == 1) {
+                rpc(server, session, "tools/list", params)
+            } else {
+                runCatching { rpc(server, session, "tools/list", params) }.getOrNull() ?: break
+            }
             val result = response["result"] as? JsonObject ?: break
 
             (result["tools"] as? JsonArray)?.forEach { element ->

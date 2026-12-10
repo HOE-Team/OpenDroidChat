@@ -33,12 +33,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.DEEPSEEK_MODEL_IDS
 import com.hoeteam.opendroidchat.data.DEEPSEEK_MODEL_PRO
 import com.hoeteam.opendroidchat.data.LlmModel
 import com.hoeteam.opendroidchat.data.LlmProvider
 import com.hoeteam.opendroidchat.ui.components.AppTextField
+import com.hoeteam.opendroidchat.ui.components.ConnectionTestStatus
 import com.hoeteam.opendroidchat.ui.components.M3E_PILL_SHAPE
 import com.hoeteam.opendroidchat.ui.components.M3ESection
 import com.hoeteam.opendroidchat.viewmodel.ChatViewModel
@@ -91,6 +93,11 @@ fun ModelEditScreen(
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var testing by remember { mutableStateOf(false) }
+    var testSuccess by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
     val isProviderSupported = provider.selectable
     val isSaveEnabled = name.isNotBlank() && apiKey.isNotBlank() &&
             modelName.isNotBlank() && isProviderSupported
@@ -334,6 +341,64 @@ fun ModelEditScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+
+            // 连接测试：不发对话，只验证地址 / 鉴权 / 模型名
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        testing = true
+                        testResult = null
+                        val probe = LlmModel(
+                            id = originalId.ifBlank { "connection-test" },
+                            name = name.trim(),
+                            provider = provider,
+                            apiKey = apiKey.trim(),
+                            modelName = modelName.trim(),
+                            systemPrompt = systemPrompt.trim(),
+                            customApiUrl = customApiUrl.trim()
+                                .takeIf { it.isNotBlank() && provider == LlmProvider.Custom },
+                            appId = appId.trim().takeIf { it.isNotBlank() },
+                            useStream = if (provider == LlmProvider.Custom) useStream else true,
+                            enableThinking = enableThinking,
+                            reasoningEffort = if (enableThinking && supportsReasoningEffort) reasoningEffort else null,
+                            enableMcp = enableMcp,
+                            allowImageUpload = if (provider == LlmProvider.DeepSeek) false else allowImageUpload
+                        )
+                        scope.launch {
+                            val result = viewModel.testModelConnection(probe)
+                            testing = false
+                            testSuccess = result.success
+                            testResult = if (result.success) {
+                                context.getString(R.string.connection_test_ok_llm, result.elapsedMs)
+                            } else {
+                                context.getString(
+                                    R.string.connection_test_failed,
+                                    result.error.orEmpty()
+                                )
+                            }
+                        }
+                    },
+                    enabled = !testing && apiKey.isNotBlank() && modelName.isNotBlank() && isProviderSupported,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = M3E_PILL_SHAPE
+                ) {
+                    if (testing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.connection_testing))
+                    } else {
+                        Text(stringResource(R.string.connection_test))
+                    }
+                }
+
+                testResult?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ConnectionTestStatus(message = message, success = testSuccess)
                 }
             }
 

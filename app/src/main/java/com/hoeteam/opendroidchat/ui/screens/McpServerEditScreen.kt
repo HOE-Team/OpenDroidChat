@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hoeteam.opendroidchat.ui.components.ConnectionTestStatus
+import kotlinx.coroutines.launch
 import com.hoeteam.opendroidchat.R
 import com.hoeteam.opendroidchat.data.McpServer
 import com.hoeteam.opendroidchat.ui.components.AppTextField
@@ -53,6 +55,11 @@ fun McpServerEditScreen(
     var apiKey by remember(serverToEdit) { mutableStateOf(serverToEdit?.apiKey ?: "") }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var testing by remember { mutableStateOf(false) }
+    var testSuccess by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
     val isSaveEnabled = name.isNotBlank() && url.isNotBlank()
 
     Scaffold(
@@ -169,6 +176,59 @@ fun McpServerEditScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 连接测试：强制重新握手并拉取一次工具列表
+            Button(
+                onClick = {
+                    testing = true
+                    testResult = null
+                    val probe = McpServer(
+                        id = originalId.ifBlank { "connection-test" },
+                        name = name.trim().ifBlank { "test" },
+                        url = url.trim(),
+                        description = description.trim(),
+                        enabled = true,
+                        apiKey = apiKey.trim()
+                    )
+                    scope.launch {
+                        val result = viewModel.testMcpServer(probe)
+                        testing = false
+                        testSuccess = result.success
+                        testResult = if (result.success) {
+                            context.getString(
+                                R.string.connection_test_ok_mcp,
+                                result.toolCount,
+                                result.elapsedMs
+                            )
+                        } else {
+                            context.getString(
+                                R.string.connection_test_failed,
+                                result.error.orEmpty()
+                            )
+                        }
+                    }
+                },
+                enabled = !testing && url.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (testing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.connection_testing))
+                } else {
+                    Text(stringResource(R.string.connection_test))
+                }
+            }
+
+            testResult?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                ConnectionTestStatus(message = message, success = testSuccess)
             }
 
             Spacer(modifier = Modifier.height(16.dp))

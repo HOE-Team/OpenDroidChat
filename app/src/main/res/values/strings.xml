@@ -426,4 +426,11 @@
     <string name="permission_media_status_all">已允许访问全部照片</string>
     <string name="permission_media_status_selected">仅允许访问你选中的照片</string>
     <string name="permission_media_status_none">尚未授予，添加图片时会请求</string>
+    <string name="connection_test">测试连接</string>
+    <string name="connection_testing">测试中…</string>
+    <string name="connection_test_ok_mcp">连接成功，发现 %1$d 个工具（%2$d ms）</string>
+    <string name="connection_test_ok_llm">连接正常（%1$d ms）</string>
+    <string name="connection_test_failed">连接失败：%1$s</string>
+    <string name="tts_code_block_note">（此处省略一段代码）</string>
+    <string name="chat_status_checking_mcp">正在检查MCP连接…</string>
 </resources>

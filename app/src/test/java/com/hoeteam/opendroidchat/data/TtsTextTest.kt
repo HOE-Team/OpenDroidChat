@@ -8,9 +8,13 @@ import org.junit.Test
 /** 朗读前的文本处理是纯函数，把它固定住，避免以后改正则时悄悄读错 */
 class TtsTextTest {
 
+    private companion object {
+        const val CODE_NOTE = "（此处省略一段代码）"
+    }
+
     @Test
     fun stripsHeadingsAndEmphasis() {
-        val speech = TtsText.toSpeechText("# 标题\n这是**加粗**和*斜体*的正文。")
+        val speech = TtsText.toSpeechText("# 标题\n这是**加粗**和*斜体*的正文。", CODE_NOTE)
 
         assertFalse(speech.contains("#"))
         assertFalse(speech.contains("*"))
@@ -20,7 +24,7 @@ class TtsTextTest {
 
     @Test
     fun keepsLinkTextButDropsUrl() {
-        val speech = TtsText.toSpeechText("详情见[官方文档](https://example.com/a)")
+        val speech = TtsText.toSpeechText("详情见[官方文档](https://example.com/a)", CODE_NOTE)
 
         assertTrue(speech.contains("官方文档"))
         assertFalse(speech.contains("https"))
@@ -30,7 +34,7 @@ class TtsTextTest {
     fun replacesCodeBlockWithShortNote() {
         val markdown = "先执行下面命令：\n```bash\nnetsh winsock reset\n```\n完成后再重启。"
 
-        val speech = TtsText.toSpeechText(markdown)
+        val speech = TtsText.toSpeechText(markdown, CODE_NOTE)
 
         assertFalse(speech.contains("netsh"))
         assertTrue(speech.contains("代码"))
@@ -61,7 +65,7 @@ class TtsTextTest {
 
     @Test
     fun blankInputProducesNothing() {
-        assertTrue(TtsText.toSpeechText("   ").isBlank())
+        assertTrue(TtsText.toSpeechText("   ", CODE_NOTE).isBlank())
         assertTrue(TtsText.splitSentences("").isEmpty())
     }
 }

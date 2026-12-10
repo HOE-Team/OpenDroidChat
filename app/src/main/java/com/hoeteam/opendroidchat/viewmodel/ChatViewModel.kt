@@ -40,6 +40,7 @@ import java.util.UUID
  */
 enum class ChatPhase {
     Idle,
+    CheckingMcp, // 正在与 MCP 服务器握手 / 拉取工具列表（可能持续几秒）
     Preparing, // 已发出请求，还没收到第一个 chunk
     Thinking,  // 正在接收思考内容
     Streaming, // 正在接收正文
@@ -926,6 +927,8 @@ class ChatViewModel(
                     )
                 }
             },
+            onCheckingMcp = { _phase.value = ChatPhase.CheckingMcp },
+            onMcpChecked = { _phase.value = ChatPhase.Preparing },
             onToolStart = { serverName: String, toolName: String ->
                 _phase.value = ChatPhase.Tooling
                 // 本轮思考已经写进消息，下一轮从空开始
@@ -1555,16 +1558,26 @@ class ChatViewModel(
     // ------------------- MCP 服务器配置逻辑 -------------------
 
     fun addOrUpdateMcpServer(server: McpServer) {
+        apiService.invalidateMcpCache(server.id)
         viewModelScope.launch {
             settingsRepository.addOrUpdateMcpServer(server)
         }
     }
 
     fun deleteMcpServer(server: McpServer) {
+        apiService.invalidateMcpCache(server.id)
         viewModelScope.launch {
             settingsRepository.deleteMcpServer(server)
         }
     }
+
+    /** 配置页：测试一个 MCP 服务器是否连通 */
+    suspend fun testMcpServer(server: com.hoeteam.opendroidchat.data.McpServer) =
+        apiService.probeMcpServer(server)
+
+    /** 配置页：测试一个模型配置的 API 是否连通 */
+    suspend fun testModelConnection(model: com.hoeteam.opendroidchat.data.LlmModel) =
+        apiService.testConnection(model)
 
     fun setMcpServerEnabled(serverId: String, enabled: Boolean) {
         viewModelScope.launch {

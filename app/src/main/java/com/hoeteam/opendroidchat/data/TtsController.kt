@@ -71,7 +71,8 @@ class TtsController(context: Context) {
      * 任何一步失败都会发一次 unavailable 事件。
      */
     fun speak(messageId: Long, markdown: String, rate: Float = 1f) {
-        val sentences = TtsText.splitSentences(TtsText.toSpeechText(markdown))
+        val codeBlockNote = appContext.getString(com.hoeteam.opendroidchat.R.string.tts_code_block_note)
+        val sentences = TtsText.splitSentences(TtsText.toSpeechText(markdown, codeBlockNote))
         if (sentences.isEmpty()) return
 
         ensureTts(

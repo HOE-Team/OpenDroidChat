@@ -466,6 +466,7 @@ private fun ChatWorkspace(
 
     // 只有生成中才显示状态文案；空闲时副标题位置留给"当前模型 ▾"
     val statusText = when (phase) {
+        ChatPhase.CheckingMcp -> stringResource(R.string.chat_status_checking_mcp)
         ChatPhase.Preparing -> stringResource(R.string.chat_status_preparing)
         ChatPhase.Thinking -> stringResource(R.string.message_thinking_in_progress)
         ChatPhase.Streaming -> stringResource(R.string.chat_status_streaming)

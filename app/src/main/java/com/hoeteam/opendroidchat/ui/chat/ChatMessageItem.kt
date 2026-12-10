@@ -182,25 +182,32 @@ internal fun ChatMessageItem(
                             selectionMode = true
                         }
                     )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(
-                                    if (isSpeaking) R.string.tts_stop else R.string.tts_speak
+                    // 朗读只对助手回答有意义：用户消息不给这个入口
+                    if (!isUser) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (isSpeaking) R.string.tts_stop else R.string.tts_speak
+                                    )
                                 )
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onToggleSpeak()
-                        }
-                    )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isSpeaking) {
+                                        Icons.Filled.Stop
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onToggleSpeak()
+                            }
+                        )
+                    }
                     if (!isUser) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.message_regenerate)) },
@@ -334,17 +341,23 @@ private fun MessageActions(
             }
         )
 
-        // 朗读：和长按菜单里的那项是同一个动作，这里做成常驻按钮更好发现
-        QuietAction(
-            icon = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-            label = stringResource(if (isSpeaking) R.string.tts_stop else R.string.tts_speak),
-            onClick = onToggleSpeak,
-            tint = if (isSpeaking) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        )
+        // 朗读：和长按菜单里的那项是同一个动作；用户消息不提供
+        if (!isUser) {
+            QuietAction(
+                icon = if (isSpeaking) {
+                    Icons.Filled.Stop
+                } else {
+                    Icons.AutoMirrored.Filled.VolumeUp
+                },
+                label = stringResource(if (isSpeaking) R.string.tts_stop else R.string.tts_speak),
+                onClick = onToggleSpeak,
+                tint = if (isSpeaking) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
 
         if (isError) {
             QuietAction(

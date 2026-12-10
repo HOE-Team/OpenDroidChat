@@ -425,4 +425,11 @@
     <string name="permission_media_status_all">All photos allowed</string>
     <string name="permission_media_status_selected">Only the photos you select are allowed</string>
     <string name="permission_media_status_none">Not granted yet; requested when you add an image</string>
+    <string name="connection_test">Test connection</string>
+    <string name="connection_testing">Testing…</string>
+    <string name="connection_test_ok_mcp">Connected, %1$d tools found (%2$d ms)</string>
+    <string name="connection_test_ok_llm">Connection OK (%1$d ms)</string>
+    <string name="connection_test_failed">Connection failed: %1$s</string>
+    <string name="tts_code_block_note">(a code block is skipped here)</string>
+    <string name="chat_status_checking_mcp">Checking MCP connections…</string>
 </resources>

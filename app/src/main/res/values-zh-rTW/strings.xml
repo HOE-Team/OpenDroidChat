@@ -425,4 +425,11 @@
     <string name="permission_media_status_all">已允許存取全部照片</string>
     <string name="permission_media_status_selected">僅允許存取你選取的照片</string>
     <string name="permission_media_status_none">尚未授予，加入圖片時會請求</string>
+    <string name="connection_test">測試連線</string>
+    <string name="connection_testing">測試中…</string>
+    <string name="connection_test_ok_mcp">連線成功，找到 %1$d 個工具（%2$d ms）</string>
+    <string name="connection_test_ok_llm">連線正常（%1$d ms）</string>
+    <string name="connection_test_failed">連線失敗：%1$s</string>
+    <string name="tts_code_block_note">（此處省略一段程式碼）</string>
+    <string name="chat_status_checking_mcp">正在檢查MCP連線…</string>
 </resources>

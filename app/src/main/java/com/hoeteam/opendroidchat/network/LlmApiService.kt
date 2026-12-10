@@ -97,6 +97,74 @@ class LlmApiService {
         expectSuccess = false
     }
 
+    /**
+     * 整个服务实例共用一个 MCP 客户端：工具列表与会话都缓存，
+     * 避免每条消息都对每个启用的服务器重新 initialize + tools/list。
+     */
+    private val mcpClient = McpClient()
+
+    /** MCP 服务器配置被修改/删除时调用，让缓存失效 */
+    fun invalidateMcpCache(serverId: String) {
+        mcpClient.invalidateServer(serverId)
+    }
+
+    /** 配置页的「测试连接」：强制重新握手并拉取工具列表 */
+    suspend fun probeMcpServer(server: McpServer): McpProbeResult = mcpClient.probe(server)
+
+    /** 配置页的「测试连接」：检查 API 地址、鉴权与模型是否可用 */
+    suspend fun testConnection(config: LlmModel): LlmTestResult {
+        val startedAt = System.currentTimeMillis()
+        fun elapsed() = (System.currentTimeMillis() - startedAt).toInt()
+
+        return try {
+            val chatUrl = resolveApiUrl(config)
+            val modelsUrl = chatUrl.substringBefore('?').removeSuffix("/chat/completions") + "/models"
+
+            // 先试 /models：不消耗 token，也能验证鉴权
+            val modelsResponse = client.get(modelsUrl) {
+                applyOpenAiHeaders(config, config.apiKey, chatUrl)
+            }
+            val modelsBody = runCatching { modelsResponse.bodyAsText() }.getOrDefault("")
+
+            if (modelsResponse.status.isSuccess()) {
+                return LlmTestResult(true, elapsed(), null)
+            }
+
+            // 没有 /models 端点（404/405/501）时，退化成一次最小对话请求
+            if (modelsResponse.status.value in listOf(404, 405, 501)) {
+                val chatResponse = client.post(chatUrl) {
+                    contentType(ContentType.Application.Json)
+                    applyOpenAiHeaders(config, config.apiKey, chatUrl)
+                    setBody(
+                        buildJsonObject {
+                            put("model", config.modelName)
+                            put("messages", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("role", "user")
+                                    put("content", "ping")
+                                })
+                            })
+                            put("max_tokens", 1)
+                            put("stream", false)
+                        }
+                    )
+                }
+                val chatBody = runCatching { chatResponse.bodyAsText() }.getOrDefault("")
+                if (chatResponse.status.isSuccess()) {
+                    LlmTestResult(true, elapsed(), null)
+                } else {
+                    LlmTestResult(false, elapsed(), "HTTP " + chatResponse.status.value + ": " + chatBody.take(300))
+                }
+            } else {
+                LlmTestResult(false, elapsed(), "HTTP " + modelsResponse.status.value + ": " + modelsBody.take(300))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LlmTestResult(false, elapsed(), e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     private fun getApiUrl(provider: LlmProvider): String = when (provider) {
         LlmProvider.OpenAI -> "https://api.openai.com/v1/chat/completions"
         LlmProvider.Gemini -> "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -499,13 +567,25 @@ class LlmApiService {
         stream: Boolean = false,
         onChunk: (suspend (content: String, reasoningText: String?) -> Unit)? = null,
         onToolStart: (suspend (serverName: String, toolName: String) -> Unit)? = null,
-        onToolComplete: (suspend (completed: McpCallInfo) -> Unit)? = null
+        onToolComplete: (suspend (completed: McpCallInfo) -> Unit)? = null,
+        /** 需要真正握手拉工具时回调（缓存命中的普通消息不会触发，避免状态栏闪烁） */
+        onCheckingMcp: (suspend () -> Unit)? = null,
+        /** 工具清单准备完毕（或已放弃），状态栏可以退出“检查 MCP”状态 */
+        onMcpChecked: (suspend () -> Unit)? = null
     ): ChatResult {
-        val mcpClient = McpClient()
         val usableServers = mutableListOf<Pair<McpServer, List<McpTool>>>()
+        val checkingMcp = mcpServers.any { !mcpClient.isCached(it) }
+        if (checkingMcp) {
+            onCheckingMcp?.invoke()
+        }
         for (server in mcpServers) {
             val tools = mcpClient.listTools(server)
             if (tools.isNotEmpty()) usableServers += server to tools
+        }
+
+        // 工具清单已经准备好，状态栏回到普通的“等待响应”
+        if (checkingMcp) {
+            onMcpChecked?.invoke()
         }
 
         if (usableServers.isEmpty()) {
@@ -783,6 +863,13 @@ data class StreamChunk(
 )
 
 /** 聊天请求结果。 */
+/** 「测试连接」的结果：成功时 error 为 null，失败时带服务端/异常信息 */
+data class LlmTestResult(
+    val success: Boolean,
+    val elapsedMs: Int,
+    val error: String?
+)
+
 data class ChatResult(
     val content: String,
     val reasoningText: String? = null,

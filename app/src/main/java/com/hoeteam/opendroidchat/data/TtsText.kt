@@ -15,11 +15,13 @@ object TtsText {
     /** 结尾短片段（没有标点、只有几个字）并入上一句，避免一句一顿 */
     private const val MIN_TAIL_CHARS = 4
 
-    /** 一段代码块最多提一句，免得听众被代码编号淹没 */
-    private const val CODE_BLOCK_NOTE = "（此处省略一段代码）"
-
-    /** Markdown -> 口语文本：去掉标记、链接地址、表格竖线，代码块压成一句提示 */
-    fun toSpeechText(markdown: String): String {
+    /**
+     * Markdown -> 口语文本：去掉标记、链接地址、表格竖线，代码块压成一句提示。
+     *
+     * [codeBlockNote] 由调用方传入本地化文案——写死中文会在英文界面下
+     * 用英文嗓音念出中文，或者反过来。
+     */
+    fun toSpeechText(markdown: String, codeBlockNote: String): String {
         if (markdown.isBlank()) return ""
         val out = StringBuilder()
         var inCodeBlock = false
@@ -28,7 +30,7 @@ object TtsText {
             val line = rawLine.trim()
             if (line.startsWith("```") || line.startsWith("~~~")) {
                 if (!inCodeBlock) {
-                    out.append('\n').append(CODE_BLOCK_NOTE).append('\n')
+                    out.append('\n').append(codeBlockNote).append('\n')
                 }
                 inCodeBlock = !inCodeBlock
                 return@forEach
