@@ -110,11 +110,6 @@ OpenDroidChat 不需要账号，也不会收集任何用户数据：
 
 完整条款可在应用内「设置 → 关于 → 法律与隐私政策」中查看。
 
-## 分发
-
-- Releases 提供 APK；Nightly 由 CI 构建
-- 上架 F-Droid 的准备状态、元数据与提交清单见 [docs/FDROID.md](docs/FDROID.md)
-
 ## 安全
 
 安全问题请通过仓库 **Security → Advisories → Report a vulnerability** 私密报告，详见 [SECURITY.md](SECURITY.md)。
