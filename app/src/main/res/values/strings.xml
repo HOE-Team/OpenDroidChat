@@ -150,7 +150,7 @@
 
     <!-- 隐私权政策 -->
     <string name="legal_privacy_title">隐私权政策</string>
-    <string name="legal_privacy_body">数据存储：您的模型配置、API 密钥（使用 Android Keystore 加密保存）、对话历史与偏好设置全部存储在本设备的应用私有目录中。本程序不提供云同步，也不会把这些数据上传给开发者或任何第三方服务器。\n\n网络传输：只有在您主动发送消息、拉取 MCP 工具列表或调用工具时，本程序才会直接连接您配置的 API 提供方或 MCP 服务器，并且仅发送完成该请求所必需的信息（对话内容、系统提示、您选择的文件内容、工具参数）。这些信息不经过开发者控制的服务器。\n\n信息收集：开发者不收集、不存储、不出售任何个人信息。本程序不包含任何统计、广告或遥测 SDK，也不会在后台采集您的使用数据。\n\n更新检查：当您开启「自动检查更新」或手动检查更新时，本程序会访问 GitHub Releases 获取版本信息，该请求不包含您的对话内容或 API 密钥。\n\n第三方服务：您使用的 LLM 提供方、MCP 服务器与 GitHub 分别适用其自身的隐私政策，其数据处理行为不受本程序控制，请查阅相应条款。\n\n数据删除：您可以随时在历史对话中删除单条会话或清空全部记录；卸载本程序会一并移除本机保存的全部配置与对话数据。\n\n未成年人：若您为未成年人，请在监护人指导下使用本程序，并避免输入个人敏感信息。\n\n朗读（TTS）：当您点击「朗读」时，消息正文会交给设备上的系统文字转语音引擎处理。如果该引擎使用云端语音服务（例如部分 Google 语音服务配置），文本可能被发送至该引擎提供方，并受其隐私政策约束；本程序不录音、不上传音频，也不保存任何语音内容。\n\n剪贴板：复制按钮只会把内容写入系统剪贴板，本程序不会读取剪贴板中的其他内容。\n\n相机与相册：只有在您主动拍照或选择图片时，本程序才会读取对应图片；图片保存在本机应用私有目录，只有在您发送消息时才会作为请求内容发送给您配置的 API 提供方。</string>
+    <string name="legal_privacy_body">数据存储：您的模型配置、API 密钥（使用 Android Keystore 加密保存）、对话历史与偏好设置全部存储在本设备的应用私有目录中。本程序不提供云同步，也不会把这些数据上传给开发者或任何第三方服务器。\n\n网络传输：只有在您主动发送消息、拉取 MCP 工具列表或调用工具时，本程序才会直接连接您配置的 API 提供方或 MCP 服务器，并且仅发送完成该请求所必需的信息（对话内容、系统提示、您选择的文件内容、工具参数）。这些信息不经过开发者控制的服务器。\n\n信息收集：开发者不收集、不存储、不出售任何个人信息。本程序不包含任何统计、广告或遥测 SDK，也不会在后台采集您的使用数据。\n\n更新检查：当您开启「自动检查更新」或手动检查更新时，本程序会访问 GitHub Releases 获取版本信息，该请求不包含您的对话内容或 API 密钥。\n\n第三方服务：您使用的 LLM 提供方、MCP 服务器与 GitHub 分别适用其自身的隐私政策，其数据处理行为不受本程序控制，请查阅相应条款。\n\n数据删除：您可以随时在历史对话中删除单条会话或清空全部记录；卸载本程序会一并移除本机保存的全部配置与对话数据。\n\n未成年人：若您为未成年人，请在监护人指导下使用本程序，并避免输入个人敏感信息。\n\n朗读（TTS）：当您点击「朗读」时，消息正文会交给设备上的系统文字转语音引擎处理。如果该引擎使用云端语音服务（例如部分 Google 语音服务配置），文本可能被发送至该引擎提供方，并受其隐私政策约束；本程序不录音、不上传音频，也不保存任何语音内容。\n\n剪贴板：复制按钮只会把内容写入系统剪贴板，本程序不会读取剪贴板中的其他内容。\n\n相机与相册：只有在您主动拍照或选择图片时，本程序才会读取对应图片；图片保存在本机应用私有目录，只有在您发送消息时才会作为请求内容发送给您配置的 API 提供方。\n\n语音输入（STT）：只有在你点击麦克风并说话时才会录制音频。音频会交给设备上的系统语音识别服务处理；如果该服务使用云端识别（例如 Google 的语音服务），音频可能被发送至该服务的提供方，并受其隐私政策约束。本程序不保存录音、不把音频上传到开发者服务器，你也可以随时在系统设置中撤销麦克风权限。</string>
 
     <string name="legal_updated">最后更新：2026 年 12 月</string>
 
@@ -352,7 +352,7 @@
     <!-- 导入对话 -->
     <string name="settings_section_data">数据</string>
     <string name="settings_import_conversations">导入对话</string>
-    <string name="settings_import_conversations_desc">从受支持的供应商导出包恢复对话（目前仅支持 DeepSeek 的zip格式的导出）</string>
+    <string name="settings_import_conversations_desc">从受支持的供应商导出包恢复对话（目前支持 DeepSeek 与 ChatGPT 的 zip 导出）</string>
     <string name="import_in_progress_title">正在导入</string>
     <string name="import_in_progress_message">解析导出包并写入本地，请稍候…</string>
     <string name="import_done_title">导入完成</string>
@@ -433,4 +433,23 @@
     <string name="connection_test_failed">连接失败：%1$s</string>
     <string name="tts_code_block_note">（此处省略一段代码）</string>
     <string name="chat_status_checking_mcp">正在检查MCP连接…</string>
+    <string name="chat_mic_start">语音输入</string>
+    <string name="chat_mic_stop">停止语音输入</string>
+    <string name="stt_unavailable">当前无法使用语音识别</string>
+    <string name="permission_microphone">麦克风</string>
+    <string name="permission_microphone_desc">录制语音交给系统语音识别服务，用于语音输入</string>
+    <string name="import_banner_body">目前仅支持 DeepSeek 和 ChatGPT 的导出数据</string>
+    <string name="import_deepseek_title">导入 DeepSeek 历史</string>
+    <string name="import_deepseek_desc">选择 DeepSeek 导出的 .zip</string>
+    <string name="import_chatgpt_title">导入 ChatGPT 历史</string>
+    <string name="import_chatgpt_desc">选择 ChatGPT 导出的 .zip</string>
+    <string name="settings_features">程序功能开关</string>
+    <string name="settings_features_desc">自定义你的使用体验</string>
+    <string name="features_title">启用和关闭程序功能</string>
+    <string name="feature_tts_title">文本朗读</string>
+    <string name="feature_tts_desc">AI 输出文本的朗读功能</string>
+    <string name="feature_stt_title">语音输入</string>
+    <string name="feature_stt_desc">使用语音的方式输入内容</string>
+    <string name="feature_attachments_title">文件与图片</string>
+    <string name="feature_attachments_desc">向 AI 发送图片或文件</string>
 </resources>

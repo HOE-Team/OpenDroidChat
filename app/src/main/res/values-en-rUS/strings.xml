@@ -150,7 +150,7 @@
 
     <!-- Privacy policy -->
     <string name="legal_privacy_title">Privacy Policy</string>
-    <string name="legal_privacy_body">Data storage: Your model configurations, API keys (encrypted with the Android Keystore), conversation history, and preferences are stored only in private app storage on this device. This app provides no cloud sync and does not upload this data to the developer or any third-party server.\n\nNetwork transfer: This app connects directly to the API provider or MCP server you configure only when you send a message, fetch MCP tools, or invoke a tool. It sends only the information required for that request (conversation content, system prompt, the file content you selected, and tool arguments). This information never passes through a server controlled by the developer.\n\nData collection: The developer does not collect, store, or sell any personal information. This app contains no analytics, advertising, or telemetry SDKs and does not collect usage data in the background.\n\nUpdate checks: When you enable "Automatically check for updates" or check manually, the app contacts GitHub Releases for version information. That request contains no conversation content or API keys.\n\nThird-party services: Your LLM provider, MCP servers, and GitHub each have their own privacy policies. Their data processing is not controlled by this app; please review their terms.\n\nData deletion: You can delete a single conversation or clear all history at any time. Uninstalling the app removes all configurations and conversation data stored on this device.\n\nMinors: If you are a minor, use this app under the guidance of a guardian and avoid entering sensitive personal information.\n\nRead-aloud (TTS): when you tap Read aloud, the message text is handed to the text-to-speech engine on your device. If that engine uses a cloud voice service (some Google speech configurations do), the text may be sent to that provider and is governed by its privacy policy; this app does not record audio, upload audio, or store any speech content.\n\nClipboard: the copy buttons only write to the system clipboard; this app never reads other clipboard content.\n\nCamera and photos: images are read only when you take a photo or pick one yourself; they are stored in the app private directory and are sent to your configured API provider only when you send a message.</string>
+    <string name="legal_privacy_body">Data storage: Your model configurations, API keys (encrypted with the Android Keystore), conversation history, and preferences are stored only in private app storage on this device. This app provides no cloud sync and does not upload this data to the developer or any third-party server.\n\nNetwork transfer: This app connects directly to the API provider or MCP server you configure only when you send a message, fetch MCP tools, or invoke a tool. It sends only the information required for that request (conversation content, system prompt, the file content you selected, and tool arguments). This information never passes through a server controlled by the developer.\n\nData collection: The developer does not collect, store, or sell any personal information. This app contains no analytics, advertising, or telemetry SDKs and does not collect usage data in the background.\n\nUpdate checks: When you enable "Automatically check for updates" or check manually, the app contacts GitHub Releases for version information. That request contains no conversation content or API keys.\n\nThird-party services: Your LLM provider, MCP servers, and GitHub each have their own privacy policies. Their data processing is not controlled by this app; please review their terms.\n\nData deletion: You can delete a single conversation or clear all history at any time. Uninstalling the app removes all configurations and conversation data stored on this device.\n\nMinors: If you are a minor, use this app under the guidance of a guardian and avoid entering sensitive personal information.\n\nRead-aloud (TTS): when you tap Read aloud, the message text is handed to the text-to-speech engine on your device. If that engine uses a cloud voice service (some Google speech configurations do), the text may be sent to that provider and is governed by its privacy policy; this app does not record audio, upload audio, or store any speech content.\n\nClipboard: the copy buttons only write to the system clipboard; this app never reads other clipboard content.\n\nCamera and photos: images are read only when you take a photo or pick one yourself; they are stored in the app private directory and are sent to your configured API provider only when you send a message.\n\nVoice input (STT): audio is recorded only while you hold the microphone and speak. It is handed to the speech recognition service on your device; if that service recognises speech in the cloud (for example Google\'s), the audio may be sent to that provider and is governed by its privacy policy. This app does not store recordings or upload audio to the developer\'s servers, and you can revoke the microphone permission in system settings at any time.</string>
 
     <string name="legal_updated">Last updated: December 2026</string>
 
@@ -351,7 +351,7 @@
     <!-- 导入对话 -->
     <string name="settings_section_data">Data</string>
     <string name="settings_import_conversations">Import conversations</string>
-    <string name="settings_import_conversations_desc">Restore chats from a supported provider export (DeepSeek .zip for now)</string>
+    <string name="settings_import_conversations_desc">Restore conversations from supported provider exports (currently DeepSeek and ChatGPT zip exports)</string>
     <string name="import_in_progress_title">Importing</string>
     <string name="import_in_progress_message">Parsing the export and writing to local storage…</string>
     <string name="import_done_title">Import complete</string>
@@ -432,4 +432,23 @@
     <string name="connection_test_failed">Connection failed: %1$s</string>
     <string name="tts_code_block_note">(a code block is skipped here)</string>
     <string name="chat_status_checking_mcp">Checking MCP connections…</string>
+    <string name="chat_mic_start">Voice input</string>
+    <string name="chat_mic_stop">Stop voice input</string>
+    <string name="stt_unavailable">Speech recognition is not available right now</string>
+    <string name="permission_microphone">Microphone</string>
+    <string name="permission_microphone_desc">Records audio for the system speech recognition service, used for voice input</string>
+    <string name="import_banner_body">Only DeepSeek and ChatGPT exports are supported for now</string>
+    <string name="import_deepseek_title">Import DeepSeek history</string>
+    <string name="import_deepseek_desc">Choose a .zip exported by DeepSeek</string>
+    <string name="import_chatgpt_title">Import ChatGPT history</string>
+    <string name="import_chatgpt_desc">Choose a .zip exported by ChatGPT</string>
+    <string name="settings_features">Feature toggles</string>
+    <string name="settings_features_desc">Customize your experience</string>
+    <string name="features_title">Enable and disable features</string>
+    <string name="feature_tts_title">Read aloud</string>
+    <string name="feature_tts_desc">Read AI output aloud</string>
+    <string name="feature_stt_title">Voice input</string>
+    <string name="feature_stt_desc">Enter content by voice</string>
+    <string name="feature_attachments_title">Files and images</string>
+    <string name="feature_attachments_desc">Send images or files to the AI</string>
 </resources>

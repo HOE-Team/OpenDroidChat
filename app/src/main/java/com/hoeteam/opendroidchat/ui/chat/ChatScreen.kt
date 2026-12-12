@@ -149,6 +149,14 @@ private fun ChatErrorEffects(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
+                is ChatEvent.SttUnavailable -> {
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.stt_unavailable),
+                        withDismissAction = false,
+                        duration = SnackbarDuration.Short
+                    )
+                }
+
                 is ChatEvent.TtsUnavailable -> {
                     // TTS 是加分项：失败只提示一次，不打断任何聊天行为
                     snackbarHostState.showSnackbar(
@@ -224,6 +232,34 @@ private fun ChatWorkspace(
     val allModels by viewModel.allModels.collectAsState()
     val contextSummary by viewModel.contextSummary.collectAsState()
     val speakingMessageId by viewModel.ttsSpeakingMessageId.collectAsState()
+    val voiceListening by viewModel.voiceListening.collectAsState()
+    val ttsEnabled by viewModel.ttsEnabled.collectAsState()
+    val sttEnabled by viewModel.sttEnabled.collectAsState()
+    val attachmentsEnabled by viewModel.attachmentsEnabled.collectAsState()
+
+    // 功能被关掉时，正在进行的朗读/语音输入要立刻停下，而不是让它继续跑
+    LaunchedEffect(ttsEnabled) {
+        if (!ttsEnabled) viewModel.stopSpeaking()
+    }
+    LaunchedEffect(sttEnabled) {
+        if (!sttEnabled) viewModel.stopVoiceInput()
+    }
+
+    // 语音输入需要录音权限：首次点击时申请，拒绝后仍可通过系统设置授予
+    val recordPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.startVoiceInput()
+    }
+    // 离开聊天页时把识别会话收掉，避免后台继续占用麦克风
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { viewModel.stopVoiceInput() }
+    }
+
+    val hasRecordPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+        context,
+        android.Manifest.permission.RECORD_AUDIO
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val summaryBannerCollapsed by viewModel.summaryBannerCollapsed.collectAsState()
     var showSummaryDialog by remember { mutableStateOf(false) }
     val editingMessageId by viewModel.editingMessageId.collectAsState()
@@ -547,6 +583,7 @@ private fun ChatWorkspace(
                                 viewModel.speakMessage(messageId)
                             }
                         },
+                        ttsEnabled = ttsEnabled,
                         maxFlingDpPerSecond = scrollFlingSpeed,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -623,6 +660,20 @@ private fun ChatWorkspace(
                         isBusy = isGenerating,
                         attachments = attachments,
                         imagePickEnabled = allowImages,
+                        isListening = voiceListening,
+                        showMic = sttEnabled,
+                        showAttachments = attachmentsEnabled,
+                        onMicClick = {
+                            if (voiceListening) {
+                                viewModel.stopVoiceInput()
+                            } else if (hasRecordPermission) {
+                                viewModel.startVoiceInput()
+                            } else {
+                                recordPermissionLauncher.launch(
+                                    android.Manifest.permission.RECORD_AUDIO
+                                )
+                            }
+                        },
                         onAddFile = { filePickerLauncher.launch(supportedTextMimeTypes()) },
                         onAddImage = launchPhotoPicker,
                         onTakePhoto = launchCamera,

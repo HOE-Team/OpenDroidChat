@@ -91,7 +91,7 @@ class ChatImportServiceTest {
             writeEntry("chat_sessions/s1_files/f1_pic.png", byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
         }
 
-        val conversations = ChatImportService.parse(zip, attachmentsDir)
+        val conversations = ChatImportService.parse(zip, attachmentsDir, ImportFormat.DEEPSEEK)
 
         assertEquals(1, conversations.size)
         val conversation = conversations.single()
@@ -115,6 +115,179 @@ class ChatImportServiceTest {
         assertTrue(File(attachment.localPath!!).exists())
     }
 
+    // ------------------- ChatGPT 导出 -------------------
+
+    private val chatGptJson = """
+        [
+          {
+            "id": "conv-1",
+            "title": "ChatGPT 测试",
+            "create_time": 1749306762.14,
+            "update_time": 1749307654.82,
+            "current_node": "a2",
+            "mapping": {
+              "root": {"id": "root", "parent": null, "children": ["u1"]},
+              "u1": {
+                "id": "u1", "parent": "root", "children": ["sys1"],
+                "message": {
+                  "author": {"role": "user"},
+                  "create_time": 1749306762.86,
+                  "content": {"content_type": "text", "parts": ["你好"]}
+                }
+              },
+              "sys1": {
+                "id": "sys1", "parent": "u1", "children": ["a1"],
+                "message": {
+                  "author": {"role": "system"},
+                  "create_time": 1749306763.0,
+                  "content": {"content_type": "text", "parts": ["system prompt"]}
+                }
+              },
+              "a1": {
+                "id": "a1", "parent": "sys1", "children": ["u2", "b1"],
+                "message": {
+                  "author": {"role": "assistant"},
+                  "create_time": 1749306764.0,
+                  "content": {"content_type": "multimodal_text", "parts": [
+                    "这是回答",
+                    {"content_type": "image_asset_pointer", "asset_pointer": "file-service://x"}
+                  ]}
+                }
+              },
+              "b1": {
+                "id": "b1", "parent": "a1", "children": [],
+                "message": {
+                  "author": {"role": "assistant"},
+                  "create_time": 1749306765.0,
+                  "content": {"content_type": "text", "parts": ["被放弃的分支"]}
+                }
+              },
+              "u2": {
+                "id": "u2", "parent": "a1", "children": ["a2"],
+                "message": {
+                  "author": {"role": "user"},
+                  "create_time": 1749306766.0,
+                  "content": {"content_type": "text", "parts": ["继续"]}
+                }
+              },
+              "a2": {
+                "id": "a2", "parent": "u2", "children": [],
+                "message": {
+                  "author": {"role": "assistant"},
+                  "create_time": 1749306767.0,
+                  "content": {"content_type": "code", "text": "kotlin", "parts": ["fun main() {}"]}
+                }
+              }
+            }
+          }
+        ]
+    """.trimIndent()
+
+    @Test
+    fun parsesChatGptConversations() {
+        val root = Files.createTempDirectory("odc-gpt").toFile()
+        val zip = File(root, "chatgpt.zip")
+        ZipOutputStream(zip.outputStream()).use { zipStream ->
+            zipStream.putNextEntry(ZipEntry("conversations.json"))
+            zipStream.write(chatGptJson.toByteArray())
+            zipStream.closeEntry()
+        }
+
+        val conversations = ChatImportService.parse(zip, File(root, "attachments"), ImportFormat.CHATGPT)
+
+        assertEquals(1, conversations.size)
+        val conversation = conversations.single()
+        assertEquals("gpt-conv-1", conversation.id)
+        assertEquals("ChatGPT 测试", conversation.title)
+        assertEquals("ChatGPT", conversation.modelName)
+
+        // 系统消息被跳过；分叉 b1 不在 current_node 链上，也被跳过
+        assertEquals(4, conversation.messages.size)
+        assertEquals(Sender.USER, conversation.messages[0].sender)
+        assertEquals("你好", conversation.messages[0].text)
+        assertEquals(Sender.LLM, conversation.messages[1].sender)
+        assertEquals("这是回答", conversation.messages[1].text)
+        assertEquals(Sender.USER, conversation.messages[2].sender)
+        assertEquals("继续", conversation.messages[2].text)
+        assertTrue(conversation.messages[3].text.contains("fun main()"))
+        assertTrue(conversation.messages[3].text.contains("\u0060\u0060\u0060kotlin"))
+
+        // 秒级时间戳换算成毫秒
+        assertEquals(1749306762140L, conversation.createdAt)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun rejectsChatGptArchiveWhenImportingDeepSeek() {
+        val root = Files.createTempDirectory("odc-wrong-format-1").toFile()
+        val zip = File(root, "chatgpt.zip")
+        ZipOutputStream(zip.outputStream()).use { zipStream ->
+            zipStream.putNextEntry(ZipEntry("conversations.json"))
+            zipStream.write(chatGptJson.toByteArray())
+            zipStream.closeEntry()
+        }
+        ChatImportService.parse(zip, File(root, "attachments"), ImportFormat.DEEPSEEK)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun rejectsDeepSeekArchiveWhenImportingChatGpt() {
+        val root = Files.createTempDirectory("odc-wrong-format-2").toFile()
+        val zip = File(root, "deepseek.zip")
+        ZipOutputStream(zip.outputStream()).use { zipStream ->
+            zipStream.putNextEntry(ZipEntry("manifest.json"))
+            zipStream.write("""{"export_format_version":3}""".toByteArray())
+            zipStream.closeEntry()
+        }
+        ChatImportService.parse(zip, File(root, "attachments"), ImportFormat.CHATGPT)
+    }
+
+    @Test
+    fun chatGptSkipsThoughtsAndKeepsText() {
+        val json = """
+            [{
+              "id": "conv-2",
+              "title": "思考",
+              "create_time": 1.0,
+              "current_node": "a1",
+              "mapping": {
+                "u1": {"id": "u1", "parent": null, "children": ["t1"],
+                  "message": {"author": {"role": "user"}, "create_time": 1.0,
+                    "content": {"content_type": "text", "parts": ["问题"]}}},
+                "t1": {"id": "t1", "parent": "u1", "children": ["a1"],
+                  "message": {"author": {"role": "assistant"}, "create_time": 2.0,
+                    "content": {"content_type": "thoughts", "parts": ["内部推理"]}}},
+                "a1": {"id": "a1", "parent": "t1", "children": [],
+                  "message": {"author": {"role": "assistant"}, "create_time": 3.0,
+                    "content": {"content_type": "text", "parts": ["回答"]}}}
+              }
+            }]
+        """.trimIndent()
+
+        val root = Files.createTempDirectory("odc-gpt-thoughts").toFile()
+        val zip = File(root, "chatgpt.zip")
+        ZipOutputStream(zip.outputStream()).use { zipStream ->
+            zipStream.putNextEntry(ZipEntry("conversations.json"))
+            zipStream.write(json.toByteArray())
+            zipStream.closeEntry()
+        }
+
+        val messages = ChatImportService.parse(zip, File(root, "attachments"), ImportFormat.CHATGPT).single().messages
+
+        assertEquals(2, messages.size)
+        assertEquals("问题", messages[0].text)
+        assertEquals("回答", messages[1].text)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun rejectsArchiveWithoutSessionsOrChatGpt() {
+        val root = Files.createTempDirectory("odc-import-none").toFile()
+        val zip = File(root, "none.zip")
+        ZipOutputStream(zip.outputStream()).use { zipStream ->
+            zipStream.putNextEntry(ZipEntry("readme.txt"))
+            zipStream.write("nothing".toByteArray())
+            zipStream.closeEntry()
+        }
+        ChatImportService.parse(zip, File(root, "attachments"), ImportFormat.CHATGPT)
+    }
     @Test(expected = IllegalStateException::class)
     fun rejectsArchiveWithoutSessions() {
         val root = Files.createTempDirectory("odc-import-empty").toFile()
@@ -125,6 +298,6 @@ class ChatImportServiceTest {
             zipStream.closeEntry()
         }
 
-        ChatImportService.parse(zip, File(root, "attachments"))
+        ChatImportService.parse(zip, File(root, "attachments"), ImportFormat.CHATGPT)
     }
 }

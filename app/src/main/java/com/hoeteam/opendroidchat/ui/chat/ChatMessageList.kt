@@ -66,6 +66,8 @@ internal fun ChatMessageList(
     /** 正在朗读的消息 id */
     speakingMessageId: Long? = null,
     onToggleSpeak: (Long) -> Unit = {},
+    /** 文本朗读功能是否启用；关闭后不显示朗读入口 */
+    ttsEnabled: Boolean = true,
     maxFlingDpPerSecond: Int = com.hoeteam.opendroidchat.data.SettingsRepository.DEFAULT_SCROLL_FLING_SPEED,
     modifier: Modifier = Modifier
 ) {
@@ -147,6 +149,7 @@ internal fun ChatMessageList(
                         onPreviewAttachment = onPreviewAttachment,
                         isSpeaking = speakingMessageId == message.id,
                         onToggleSpeak = { onToggleSpeak(message.id) },
+                        ttsEnabled = ttsEnabled,
                         actionsRevealed = revealedId == message.id,
                         onToggleActions = {
                             revealedId = if (revealedId == message.id) 0L else message.id

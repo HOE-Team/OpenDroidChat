@@ -150,7 +150,7 @@
 
     <!-- 隱私權政策 -->
     <string name="legal_privacy_title">隱私權政策</string>
-    <string name="legal_privacy_body">資料儲存：您的模型設定、API 金鑰（使用 Android Keystore 加密儲存）、對話歷史與偏好設定全部儲存在本裝置的應用程式私有目錄中。本程式不提供雲端同步，也不會把這些資料上傳給開發者或任何第三方伺服器。\n\n網路傳輸：只有在您主動傳送訊息、取得 MCP 工具清單或呼叫工具時，本程式才會直接連線您設定的 API 提供方或 MCP 伺服器，並且僅傳送完成該請求所必需的資訊（對話內容、系統提示、您選擇的檔案內容、工具參數）。這些資訊不經過開發者控制的伺服器。\n\n資訊蒐集：開發者不蒐集、不儲存、不出售任何個人資訊。本程式不包含任何統計、廣告或遙測 SDK，也不會在背景蒐集您的使用資料。\n\n更新檢查：當您開啟「自動檢查更新」或手動檢查更新時，本程式會存取 GitHub Releases 取得版本資訊，該請求不包含您的對話內容或 API 金鑰。\n\n第三方服務：您使用的 LLM 提供方、MCP 伺服器與 GitHub 分別適用其自身的隱私政策，其資料處理行為不受本程式控制，請查閱相應條款。\n\n資料刪除：您可以隨時在歷史對話中刪除單一對話或清空全部記錄；解除安裝本程式會一併移除本機儲存的所有設定與對話資料。\n\n未成年人：若您為未成年人，請在監護人指導下使用本程式，並避免輸入個人敏感資訊。\n\n朗讀（TTS）：當您點擊「朗讀」時，訊息本文會交給裝置上的系統文字轉語音引擎處理。如果該引擎使用雲端語音服務（例如部分 Google 語音服務設定），文字可能被傳送至該引擎提供方，並受其隱私政策約束；本程式不錄音、不上傳音訊，也不儲存任何語音內容。\n\n剪貼簿：複製按鈕只會把內容寫入系統剪貼簿，本程式不會讀取剪貼簿中的其他內容。\n\n相機與相簿：只有在您主動拍照或選擇圖片時，本程式才會讀取對應圖片；圖片儲存在本機應用程式私有目錄，只有在您傳送訊息時才會作為請求內容傳送給您設定的 API 提供方。</string>
+    <string name="legal_privacy_body">資料儲存：您的模型設定、API 金鑰（使用 Android Keystore 加密儲存）、對話歷史與偏好設定全部儲存在本裝置的應用程式私有目錄中。本程式不提供雲端同步，也不會把這些資料上傳給開發者或任何第三方伺服器。\n\n網路傳輸：只有在您主動傳送訊息、取得 MCP 工具清單或呼叫工具時，本程式才會直接連線您設定的 API 提供方或 MCP 伺服器，並且僅傳送完成該請求所必需的資訊（對話內容、系統提示、您選擇的檔案內容、工具參數）。這些資訊不經過開發者控制的伺服器。\n\n資訊蒐集：開發者不蒐集、不儲存、不出售任何個人資訊。本程式不包含任何統計、廣告或遙測 SDK，也不會在背景蒐集您的使用資料。\n\n更新檢查：當您開啟「自動檢查更新」或手動檢查更新時，本程式會存取 GitHub Releases 取得版本資訊，該請求不包含您的對話內容或 API 金鑰。\n\n第三方服務：您使用的 LLM 提供方、MCP 伺服器與 GitHub 分別適用其自身的隱私政策，其資料處理行為不受本程式控制，請查閱相應條款。\n\n資料刪除：您可以隨時在歷史對話中刪除單一對話或清空全部記錄；解除安裝本程式會一併移除本機儲存的所有設定與對話資料。\n\n未成年人：若您為未成年人，請在監護人指導下使用本程式，並避免輸入個人敏感資訊。\n\n朗讀（TTS）：當您點擊「朗讀」時，訊息本文會交給裝置上的系統文字轉語音引擎處理。如果該引擎使用雲端語音服務（例如部分 Google 語音服務設定），文字可能被傳送至該引擎提供方，並受其隱私政策約束；本程式不錄音、不上傳音訊，也不儲存任何語音內容。\n\n剪貼簿：複製按鈕只會把內容寫入系統剪貼簿，本程式不會讀取剪貼簿中的其他內容。\n\n相機與相簿：只有在您主動拍照或選擇圖片時，本程式才會讀取對應圖片；圖片儲存在本機應用程式私有目錄，只有在您傳送訊息時才會作為請求內容傳送給您設定的 API 提供方。\n\n語音輸入（STT）：只有在你點擊麥克風並說話時才會錄製音訊。音訊會交給裝置上的系統語音辨識服務處理；如果該服務使用雲端辨識（例如 Google 的語音服務），音訊可能被傳送至該服務的提供方，並受其隱私政策約束。本程式不儲存錄音、不把音訊上傳到開發者伺服器，你也可以隨時在系統設定中撤銷麥克風權限。</string>
 
     <string name="legal_updated">最後更新：2026 年 12 月</string>
 
@@ -351,7 +351,7 @@
     <!-- 导入对话 -->
     <string name="settings_section_data">資料</string>
     <string name="settings_import_conversations">匯入對話</string>
-    <string name="settings_import_conversations_desc">從支援的供應商匯出包還原對話（目前支援 DeepSeek 的 .zip）</string>
+    <string name="settings_import_conversations_desc">從支援的供應商匯出包恢復對話（目前支援 DeepSeek 與 ChatGPT 的 zip 匯出）</string>
     <string name="import_in_progress_title">正在匯入</string>
     <string name="import_in_progress_message">解析匯出包並寫入本機，請稍候…</string>
     <string name="import_done_title">匯入完成</string>
@@ -432,4 +432,23 @@
     <string name="connection_test_failed">連線失敗：%1$s</string>
     <string name="tts_code_block_note">（此處省略一段程式碼）</string>
     <string name="chat_status_checking_mcp">正在檢查MCP連線…</string>
+    <string name="chat_mic_start">語音輸入</string>
+    <string name="chat_mic_stop">停止語音輸入</string>
+    <string name="stt_unavailable">目前無法使用語音辨識</string>
+    <string name="permission_microphone">麥克風</string>
+    <string name="permission_microphone_desc">錄製語音交給系統語音辨識服務，用於語音輸入</string>
+    <string name="import_banner_body">目前僅支援 DeepSeek 與 ChatGPT 的匯出資料</string>
+    <string name="import_deepseek_title">匯入 DeepSeek 歷史</string>
+    <string name="import_deepseek_desc">選擇 DeepSeek 匯出的 .zip</string>
+    <string name="import_chatgpt_title">匯入 ChatGPT 歷史</string>
+    <string name="import_chatgpt_desc">選擇 ChatGPT 匯出的 .zip</string>
+    <string name="settings_features">程式功能開關</string>
+    <string name="settings_features_desc">自訂你的使用體驗</string>
+    <string name="features_title">啟用和關閉程式功能</string>
+    <string name="feature_tts_title">文字朗讀</string>
+    <string name="feature_tts_desc">AI 輸出文字的朗讀功能</string>
+    <string name="feature_stt_title">語音輸入</string>
+    <string name="feature_stt_desc">使用語音的方式輸入內容</string>
+    <string name="feature_attachments_title">檔案與圖片</string>
+    <string name="feature_attachments_desc">向 AI 傳送圖片或檔案</string>
 </resources>

@@ -76,6 +76,8 @@ import com.hoeteam.opendroidchat.ui.chat.ChatScreen
 import com.hoeteam.opendroidchat.ui.components.LegalConsentDialog
 import com.hoeteam.opendroidchat.ui.screens.ModelEditScreen
 import com.hoeteam.opendroidchat.ui.screens.ModelSettingsScreen
+import com.hoeteam.opendroidchat.ui.screens.FeaturesScreen
+import com.hoeteam.opendroidchat.ui.screens.ImportScreen
 import com.hoeteam.opendroidchat.ui.screens.PermissionsScreen
 import com.hoeteam.opendroidchat.ui.screens.SettingsScreen
 import com.hoeteam.opendroidchat.ui.screens.McpScreen
@@ -296,6 +298,8 @@ object Destinations {
     const val ARG_MODEL_ID = "modelId"
     const val LEGAL_SCREEN = "legal"
     const val PERMISSIONS_SCREEN = "app_permissions"
+    const val IMPORT_SCREEN = "import_conversations"
+    const val FEATURES_SCREEN = "features"
     const val MCP_SCREEN = "mcp_servers"
     const val MCP_EDIT = "edit_mcp/{serverId}"
     const val ARG_MCP_SERVER_ID = "serverId"
@@ -477,6 +481,8 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     onThemeModeChange = { themeViewModel.setThemeMode(it) },
                     onNavigateToAbout = { navController.navigate(Destinations.ABOUT_SCREEN) }, // 导航到 About
                     onNavigateToPermissions = { navController.navigate(Destinations.PERMISSIONS_SCREEN) },
+                    onNavigateToImport = { navController.navigate(Destinations.IMPORT_SCREEN) },
+                    onNavigateToFeatures = { navController.navigate(Destinations.FEATURES_SCREEN) },
                     onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) }, // 导航到 Chat
                     onBack = navigateBack
                 )
@@ -501,6 +507,16 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
             // 7. 应用程序权限页
             composable(Destinations.PERMISSIONS_SCREEN) {
                 PermissionsScreen(onBack = navigateBack)
+            }
+
+            // 7.1 导入对话页
+            composable(Destinations.IMPORT_SCREEN) {
+                ImportScreen(viewModel = viewModel, onBack = navigateBack)
+            }
+
+            // 7.2 程序功能开关页
+            composable(Destinations.FEATURES_SCREEN) {
+                FeaturesScreen(onBack = navigateBack)
             }
 
             // 8. 法律性和免责声明页面

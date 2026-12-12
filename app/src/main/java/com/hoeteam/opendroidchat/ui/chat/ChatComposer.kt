@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicNone
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -101,6 +103,11 @@ internal fun ChatComposer(
     onAddFile: () -> Unit,
     onAddImage: () -> Unit,
     onTakePhoto: () -> Unit,
+    isListening: Boolean,
+    onMicClick: () -> Unit,
+    /** 程序功能开关：关闭后整块入口直接隐藏 */
+    showMic: Boolean = true,
+    showAttachments: Boolean = true,
     onRemoveAttachment: (SelectedFile) -> Unit,
     onPreviewAttachment: (SelectedFile) -> Unit,
     optionsExpanded: Boolean,
@@ -203,19 +210,29 @@ internal fun ChatComposer(
                         .padding(start = 8.dp, end = 10.dp, top = 2.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AttachButton(
-                        imagePickEnabled = imagePickEnabled,
-                        enabled = !isBusy,
-                        onAddFile = onAddFile,
-                        onAddImage = onAddImage,
-                        onTakePhoto = onTakePhoto
-                    )
+                    if (showAttachments) {
+                        AttachButton(
+                            imagePickEnabled = imagePickEnabled,
+                            enabled = !isBusy,
+                            onAddFile = onAddFile,
+                            onAddImage = onAddImage,
+                            onTakePhoto = onTakePhoto
+                        )
+                    }
 
                     OptionsButton(
                         expanded = optionsExpanded,
                         dirty = optionsDirty,
                         onClick = onToggleOptions
                     )
+
+                    if (showMic) {
+                        MicButton(
+                            listening = isListening,
+                            enabled = !isBusy,
+                            onClick = onMicClick
+                        )
+                    }
 
                     Spacer(Modifier.weight(1f))
 
@@ -318,6 +335,28 @@ private fun AttachButton(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun MicButton(listening: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(38.dp)
+    ) {
+        Icon(
+            imageVector = if (listening) Icons.Filled.Mic else Icons.Filled.MicNone,
+            contentDescription = stringResource(
+                if (listening) R.string.chat_mic_stop else R.string.chat_mic_start
+            ),
+            modifier = Modifier.size(20.dp),
+            tint = if (listening) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
     }
 }
 

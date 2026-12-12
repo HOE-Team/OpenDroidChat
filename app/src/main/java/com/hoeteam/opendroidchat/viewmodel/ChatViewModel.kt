@@ -60,6 +60,9 @@ sealed interface ChatEvent {
 
     /** 系统 TTS 不可用（没有引擎 / 初始化失败 / 朗读失败） */
     data object TtsUnavailable : ChatEvent
+
+    /** 系统语音识别不可用（没有识别服务 / 无权限 / 识别失败） */
+    data object SttUnavailable : ChatEvent
 }
 
 /** 导入对话的界面状态。导入跑在 ViewModel 里，离开设置页也不会被打断。 */
@@ -78,7 +81,9 @@ class ChatViewModel(
     private val settingsRepository: SettingsRepository,
     private val conversationRepository: ConversationRepository,
     /** 系统 TTS；null 表示当前环境没有（例如测试） */
-    private val ttsController: TtsController? = null
+    private val ttsController: TtsController? = null,
+    /** 系统语音识别；null 表示当前环境没有（例如测试） */
+    private val sttController: SttController? = null
 ) : ViewModel() {
 
     // ------------------- UI 状态 -------------------
@@ -151,6 +156,20 @@ class ChatViewModel(
             SharingStarted.WhileSubscribed(5_000),
             SettingsRepository.DEFAULT_SCROLL_FLING_SPEED
         )
+
+    // ------------------- 程序功能开关 -------------------
+
+    /** 文本朗读是否启用（关闭后隐藏朗读入口） */
+    val ttsEnabled: StateFlow<Boolean> = settingsRepository.ttsEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** 语音输入是否启用（关闭后隐藏麦克风） */
+    val sttEnabled: StateFlow<Boolean> = settingsRepository.sttEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** 文件与图片是否启用（关闭后隐藏附件入口） */
+    val attachmentsEnabled: StateFlow<Boolean> = settingsRepository.attachmentsEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /** 单次请求的上下文字符预算 */
     val contextBudget: StateFlow<Int> = settingsRepository.contextBudgetFlow
@@ -271,6 +290,70 @@ class ChatViewModel(
     val ttsSpeakingMessageId: StateFlow<Long?> = ttsController?.speakingMessageId
         ?: MutableStateFlow<Long?>(null)
 
+    /** 是否正在语音输入 */
+    private val _voiceListening = MutableStateFlow(false)
+    val voiceListening: StateFlow<Boolean> = _voiceListening.asStateFlow()
+
+    /** 开始语音输入：识别结果实时写进输入框，最终结果替换临时结果 */
+    fun startVoiceInput() {
+        val controller = sttController ?: run {
+            _events.trySend(ChatEvent.SttUnavailable)
+            return
+        }
+        if (_voiceListening.value) return
+
+        val baseText = _inputText.value
+        val started = controller.start(
+            SttController.defaultLanguageTag(),
+            object : SttController.Callback {
+                override fun onReady() = Unit
+
+                override fun onPartial(text: String) {
+                    _inputText.value = mergeVoiceText(baseText, text)
+                }
+
+                override fun onFinal(text: String) {
+                    _inputText.value = mergeVoiceText(baseText, text)
+                    _voiceListening.value = false
+                }
+
+                override fun onError(message: String, fatal: Boolean) {
+                    _voiceListening.value = false
+                    if (fatal) {
+                        _events.trySend(ChatEvent.SttUnavailable)
+                    }
+                }
+
+                override fun onEnd() {
+                    _voiceListening.value = false
+                }
+            }
+        )
+
+        if (started) {
+            _voiceListening.value = true
+        } else {
+            _events.trySend(ChatEvent.SttUnavailable)
+        }
+    }
+
+    /** 停止语音输入：让引擎给出最终结果 */
+    fun stopVoiceInput() {
+        _voiceListening.value = false
+        sttController?.stop()
+    }
+
+    /** 拼接语音结果：中文之间不留空格，其它情况加一个空格 */
+    private fun mergeVoiceText(base: String, spoken: String): String {
+        val trimmed = base.trimEnd()
+        if (trimmed.isEmpty()) return spoken
+        val needsSpace = !isCjk(trimmed.last()) || !isCjk(spoken.firstOrNull() ?: ' ')
+        return if (needsSpace) trimmed + " " + spoken else trimmed + spoken
+    }
+
+    private fun isCjk(ch: Char): Boolean =
+        ch.code in 0x4E00..0x9FFF || ch.code in 0x3400..0x4DBF
+
     /** 朗读指定消息（同一条再点一次由 UI 转成停止） */
     fun speakMessage(messageId: Long) {
         val controller = ttsController ?: run {
@@ -302,6 +385,7 @@ class ChatViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        sttController?.destroy()
         ttsController?.shutdown()
     }
 
@@ -359,14 +443,19 @@ class ChatViewModel(
      * 解析在 IO 上做，落盘逐个串行；已经导入过的会话按 id 跳过，可以重复导入同一个包。
      * 运行在 viewModelScope 里，用户中途离开设置页也不会把导入打断。
      */
-    fun startImport(context: Context, uri: android.net.Uri) {
+    fun startImport(
+        context: Context,
+        uri: android.net.Uri,
+        format: com.hoeteam.opendroidchat.data.ImportFormat
+    ) {
         if (_importState.value is ImportUiState.Running) return
         _importState.value = ImportUiState.Running
 
         viewModelScope.launch {
             _importState.value = try {
                 val result = withContext(Dispatchers.IO) {
-                    val conversations = ChatImportService.parse(context.applicationContext, uri)
+                    val conversations =
+                        ChatImportService.parse(context.applicationContext, uri, format)
 
                     // 先记下导入前有哪些会话：仓库有 100 条上限，导入可能触发清理，
                     // 这里统计"被清理掉的旧会话"，好在结果里如实告诉用户
@@ -539,6 +628,8 @@ class ChatViewModel(
     }
 
     fun sendMessage() {
+        // 发送前收掉语音输入：否则识别结果会在发送后又写回输入框
+        if (_voiceListening.value) stopVoiceInput()
         if (isBusy) return
         val model = activeModel
         val text = _inputText.value.trim()
@@ -1599,12 +1690,14 @@ class ChatViewModelFactory(private val context: Context) : androidx.lifecycle.Vi
             val conversationRepository = ConversationRepository(context)
             val apiService = LlmApiService()
             val ttsController = runCatching { TtsController(context.applicationContext) }.getOrNull()
+            val sttController = runCatching { SttController(context.applicationContext) }.getOrNull()
             @Suppress("UNCHECKED_CAST")
             return ChatViewModel(
                 apiService,
                 settingsRepository,
                 conversationRepository,
-                ttsController
+                ttsController,
+                sttController
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

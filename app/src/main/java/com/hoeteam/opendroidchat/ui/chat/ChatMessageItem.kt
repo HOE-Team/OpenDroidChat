@@ -100,6 +100,8 @@ internal fun ChatMessageItem(
     /** 这条消息是否正在被朗读 */
     isSpeaking: Boolean = false,
     onToggleSpeak: () -> Unit = {},
+    /** 文本朗读功能是否启用；关闭后长按菜单和操作栏都不出现朗读 */
+    ttsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isUser = message.sender == Sender.USER
@@ -182,8 +184,8 @@ internal fun ChatMessageItem(
                             selectionMode = true
                         }
                     )
-                    // 朗读只对助手回答有意义：用户消息不给这个入口
-                    if (!isUser) {
+                    // 朗读只对助手回答有意义：用户消息不给这个入口；功能关闭时也不出现
+                    if (!isUser && ttsEnabled) {
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -261,6 +263,7 @@ internal fun ChatMessageItem(
                 onRegenerate = onRegenerate,
                 isSpeaking = isSpeaking,
                 onToggleSpeak = onToggleSpeak,
+                ttsEnabled = ttsEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 2.dp)
@@ -304,6 +307,7 @@ private fun MessageActions(
     onRegenerate: () -> Unit,
     isSpeaking: Boolean,
     onToggleSpeak: () -> Unit,
+    ttsEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     var copied by remember { mutableStateOf(false) }
@@ -341,8 +345,8 @@ private fun MessageActions(
             }
         )
 
-        // 朗读：和长按菜单里的那项是同一个动作；用户消息不提供
-        if (!isUser) {
+        // 朗读：和长按菜单里的那项是同一个动作；用户消息或功能关闭时都不提供
+        if (!isUser && ttsEnabled) {
             QuietAction(
                 icon = if (isSpeaking) {
                     Icons.Filled.Stop

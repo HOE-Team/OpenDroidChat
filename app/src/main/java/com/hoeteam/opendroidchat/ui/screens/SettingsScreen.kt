@@ -5,8 +5,6 @@ The source code is open-sourced under the MIT License.
 */
 package com.hoeteam.opendroidchat.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -79,6 +77,8 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToPermissions: () -> Unit,
+    onNavigateToImport: () -> Unit,
+    onNavigateToFeatures: () -> Unit,
     onNavigateToChat: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -119,16 +119,10 @@ fun SettingsScreen(
         initial = false
     )
 
-    // 导入对话：选一个受支持的导出包（目前是 DeepSeek 的 .zip）
-    val importState by viewModel.importState.collectAsState()
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) viewModel.startImport(context, uri)
-    }
-
     // 危险区域开关（默认关闭）
     val allowInsecureHttp by settingsRepository.allowInsecureHttpFlow.collectAsState(initial = false)
+    // 文件与图片功能是否启用：关闭后隐藏上传大小开关，但保留其取值
+    val attachmentsEnabled by settingsRepository.attachmentsEnabledFlow.collectAsState(initial = true)
     val unlimitedUpload by settingsRepository.unlimitedUploadFlow.collectAsState(initial = false)
     var pendingDangerSetting by remember { mutableStateOf<DangerSetting?>(null) }
 
@@ -682,6 +676,20 @@ fun SettingsScreen(
                         )
                     }
                 )
+
+                SettingsListItem(
+                    headline = stringResource(R.string.settings_features),
+                    subhead = stringResource(R.string.settings_features_desc),
+                    icon = Icons.Filled.Tune,
+                    onClick = onNavigateToFeatures,
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
             }
 
             // ===== 数据 =====
@@ -693,11 +701,7 @@ fun SettingsScreen(
                     headline = stringResource(R.string.settings_import_conversations),
                     subhead = stringResource(R.string.settings_import_conversations_desc),
                     icon = Icons.Filled.FileDownload,
-                    onClick = {
-                        importLauncher.launch(
-                            arrayOf("application/zip", "application/octet-stream")
-                        )
-                    },
+                    onClick = onNavigateToImport,
                     trailing = {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowForward,
@@ -712,6 +716,7 @@ fun SettingsScreen(
             DangerZoneSection(
                 allowInsecureHttp = allowInsecureHttp,
                 unlimitedUpload = unlimitedUpload,
+                showUploadLimit = attachmentsEnabled,
                 contextBudgetDisabled = contextBudgetDisabled,
                 contextBudgetLarge = contextBudgetLarge,
                 // 关闭是即时的；开启必须先通过确认弹窗
@@ -856,10 +861,6 @@ fun SettingsScreen(
         )
     }
 
-    ImportDialogs(
-        state = importState,
-        onDismiss = viewModel::clearImportState
-    )
 }
 
 /**
@@ -987,76 +988,6 @@ private enum class DangerSetting {
     LargeContextBudget
 }
 
-/** 导入进行中 / 结果提示 */
-@Composable
-private fun ImportDialogs(
-    state: com.hoeteam.opendroidchat.viewmodel.ImportUiState,
-    onDismiss: () -> Unit
-) {
-    when (state) {
-        com.hoeteam.opendroidchat.viewmodel.ImportUiState.Idle -> Unit
-
-        com.hoeteam.opendroidchat.viewmodel.ImportUiState.Running -> AlertDialog(
-            // 导入期间不允许关闭，避免用户以为没在跑而重复选择文件
-            onDismissRequest = {},
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(stringResource(R.string.import_in_progress_title), fontWeight = FontWeight.Bold) },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Text(stringResource(R.string.import_in_progress_message))
-                }
-            },
-            confirmButton = {}
-        )
-
-        is com.hoeteam.opendroidchat.viewmodel.ImportUiState.Done -> AlertDialog(
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(stringResource(R.string.import_done_title), fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(
-                        text = stringResource(
-                            R.string.import_done_message,
-                            state.result.imported,
-                            state.result.skipped
-                        )
-                    )
-                    if (state.result.pruned > 0) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.import_pruned_warning,
-                                state.result.pruned
-                            ),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.import_ok), fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-
-        is com.hoeteam.opendroidchat.viewmodel.ImportUiState.Failed -> AlertDialog(
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(stringResource(R.string.import_failed_title), fontWeight = FontWeight.Bold) },
-            text = { Text(state.message) },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.import_ok), fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
-}
-
 /**
  * 危险区域：带红色描边的卡片，两个默认关闭的开关。
  *
@@ -1067,6 +998,8 @@ private fun ImportDialogs(
 private fun DangerZoneSection(
     allowInsecureHttp: Boolean,
     unlimitedUpload: Boolean,
+    /** 文件与图片功能被关掉时，上传相关的开关没有意义，直接隐藏（但保留取值） */
+    showUploadLimit: Boolean,
     contextBudgetDisabled: Boolean,
     contextBudgetLarge: Boolean,
     onToggleInsecureHttp: (Boolean) -> Unit,
@@ -1106,17 +1039,19 @@ private fun DangerZoneSection(
                     color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
-                DangerRow(
-                    icon = Icons.Filled.AttachFile,
-                    title = stringResource(R.string.settings_unlimited_upload),
-                    description = stringResource(R.string.settings_unlimited_upload_desc),
-                    checked = unlimitedUpload,
-                    onCheckedChange = onToggleUnlimitedUpload
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
+                if (showUploadLimit) {
+                    DangerRow(
+                        icon = Icons.Filled.AttachFile,
+                        title = stringResource(R.string.settings_unlimited_upload),
+                        description = stringResource(R.string.settings_unlimited_upload_desc),
+                        checked = unlimitedUpload,
+                        onCheckedChange = onToggleUnlimitedUpload
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
                 DangerRow(
                     icon = Icons.Filled.AllInclusive,
                     title = stringResource(R.string.settings_disable_context_budget),

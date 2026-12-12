@@ -84,6 +84,13 @@ fun PermissionsScreen(
         buildList {
             // 只列“用户能控制”的权限：INTERNET 是安装时自动授予、界面上无法关闭的
             // normal 权限，列出来反而让人以为需要手动开。
+            add(
+                PermissionItem(
+                    nameRes = R.string.permission_microphone,
+                    descRes = R.string.permission_microphone_desc,
+                    granted = granted(Manifest.permission.RECORD_AUDIO)
+                )
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 // Android 13+ 照片访问有两种粒度，合并成一行展示，避免看起来像两个独立权限
                 val fullAccess = granted(Manifest.permission.READ_MEDIA_IMAGES)

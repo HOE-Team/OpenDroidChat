@@ -122,6 +122,11 @@ class SettingsRepository private constructor(context: Context) {
         val UNLIMITED_UPLOAD = booleanPreferencesKey("unlimited_upload")
         // 聊天列表的惯性甩动速度上限（dp/s）
         val SCROLL_FLING_SPEED = intPreferencesKey("scroll_fling_speed")
+
+        // 程序功能开关：默认全部启用，关闭后隐藏对应入口
+        val FEATURE_TTS = booleanPreferencesKey("feature_tts")
+        val FEATURE_STT = booleanPreferencesKey("feature_stt")
+        val FEATURE_ATTACHMENTS = booleanPreferencesKey("feature_attachments")
     }
 
     private val gson = Gson()
@@ -550,7 +555,32 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
-    // 23. 是否取消上传文件的大小限制（默认关闭）
+    // 23. 程序功能开关（默认全部开启）
+    val ttsEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.FEATURE_TTS] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setTtsEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.FEATURE_TTS] = enabled }
+    }
+
+    val sttEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.FEATURE_STT] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setSttEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.FEATURE_STT] = enabled }
+    }
+
+    val attachmentsEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.FEATURE_ATTACHMENTS] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setAttachmentsEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.FEATURE_ATTACHMENTS] = enabled }
+    }
+
+    // 24. 是否取消上传文件的大小限制（默认关闭）
     val unlimitedUploadFlow: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[PreferencesKeys.UNLIMITED_UPLOAD] ?: false
     }.distinctUntilChanged()
