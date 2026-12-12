@@ -352,7 +352,7 @@
     <!-- 导入对话 -->
     <string name="settings_section_data">数据</string>
     <string name="settings_import_conversations">导入对话</string>
-    <string name="settings_import_conversations_desc">从受支持的供应商导出包恢复对话（目前支持 DeepSeek 与 ChatGPT 的 zip 导出）</string>
+    <string name="settings_import_conversations_desc">从受支持的供应商导出包恢复对话</string>
     <string name="import_in_progress_title">正在导入</string>
     <string name="import_in_progress_message">解析导出包并写入本地，请稍候…</string>
     <string name="import_done_title">导入完成</string>
@@ -400,9 +400,6 @@
     <string name="context_budget_hint_limit">超出当前上限 %1$s。需要更大请到「危险区域」开启「允许更大的上下文预算」</string>
     <string name="chat_summary_collapse">收起</string>
     <string name="chat_summary_entry">已摘要的对话</string>
-    <string name="message_menu_select_text">选择文本</string>
-    <string name="message_select_mode_hint">长按文字拖动选择，可复制片段</string>
-    <string name="message_select_mode_done">完成</string>
     <string name="code_block_language">代码</string>
     <string name="tts_speak">朗读</string>
     <string name="tts_stop">停止朗读</string>

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,14 +31,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,7 +56,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hoeteam.opendroidchat.R
@@ -110,28 +105,13 @@ internal fun ChatMessageItem(
         !isGenerating &&
         (isLatestInRole || actionsRevealed)
 
-    // 长按弹出的菜单（复制 / 选择文本 / 重新生成）
-    var menuOpen by remember { mutableStateOf(false) }
-    // 长按点在本条消息内的坐标：菜单就从这个位置长出来
-    var pressOffset by remember { mutableStateOf(IntOffset.Zero) }
-    // 选择文本模式：打开后正文包一层 SelectionContainer，可以拖动选中
-    var selectionMode by remember(message.id) { mutableStateOf(false) }
     val gestureEnabled = !isEditing && !message.isStreaming
 
-    // 选择模式下不再拦截手势，把拖动交给 SelectionContainer
-    val messageGestures = if (selectionMode) {
-        Modifier
-    } else {
-        Modifier.pointerInput(message.id, gestureEnabled) {
-            if (!gestureEnabled) return@pointerInput
-            detectTapGestures(
-                onTap = { onToggleActions() },
-                onLongPress = { offset ->
-                    pressOffset = IntOffset(offset.x.toInt(), offset.y.toInt())
-                    menuOpen = true
-                }
-            )
-        }
+    // 正文始终包在 SelectionContainer 里：长按直接选中、拖动手柄、系统工具条复制，
+    // 不再需要"进入/退出选择模式"这套状态机（那套切换会闪、还要再长按一次）
+    val messageGestures = Modifier.pointerInput(message.id, gestureEnabled) {
+        if (!gestureEnabled) return@pointerInput
+        detectTapGestures(onTap = { onToggleActions() })
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -141,118 +121,26 @@ internal fun ChatMessageItem(
                     .fillMaxWidth()
                     .then(messageGestures)
             ) {
-                when {
-                    message.isError -> ErrorMessageBlock(message)
-                    isUser -> UserMessageBlock(
-                        message = message,
-                        isEditing = isEditing,
-                        editingText = editingText,
-                        onEditTextChange = onEditTextChange,
-                        onSaveEdit = onSaveEdit,
-                        onCancelEdit = onCancelEdit,
-                        onPreviewAttachment = onPreviewAttachment,
-                        selectionMode = selectionMode
-                    )
-
-                    else -> AssistantMessageBlock(message, selectionMode = selectionMode)
-                }
-            }
-
-            // 用一个零尺寸的锚点盒子，把菜单摆到长按的位置上
-            Box(
-                modifier = Modifier.offset {
-                    IntOffset(pressOffset.x, pressOffset.y)
-                }
-            ) {
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_copy)) },
-                        leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onCopy()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.message_menu_select_text)) },
-                        leadingIcon = { Icon(Icons.Filled.TextFields, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            selectionMode = true
-                        }
-                    )
-                    // 朗读只对助手回答有意义：用户消息不给这个入口；功能关闭时也不出现
-                    if (!isUser && ttsEnabled) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (isSpeaking) R.string.tts_stop else R.string.tts_speak
-                                    )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isSpeaking) {
-                                        Icons.Filled.Stop
-                                    } else {
-                                        Icons.AutoMirrored.Filled.VolumeUp
-                                    },
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                onToggleSpeak()
-                            }
+                // 编辑状态下是输入框，不能再套选择容器
+                val content: @Composable () -> Unit = {
+                    when {
+                        message.isError -> ErrorMessageBlock(message)
+                        isUser -> UserMessageBlock(
+                            message = message,
+                            isEditing = isEditing,
+                            editingText = editingText,
+                            onEditTextChange = onEditTextChange,
+                            onSaveEdit = onSaveEdit,
+                            onCancelEdit = onCancelEdit,
+                            onPreviewAttachment = onPreviewAttachment
                         )
-                    }
-                    if (!isUser) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.message_regenerate)) },
-                            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                onRegenerate()
-                            }
-                        )
+
+                        else -> AssistantMessageBlock(message)
                     }
                 }
+                if (isEditing) content() else SelectionContainer { content() }
             }
         }
-
-        if (selectionMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.message_select_mode_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { selectionMode = false }) {
-                    Text(
-                        text = stringResource(R.string.message_select_mode_done),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // 用户手动停止的回答：在正文下面留一行灰色说明，
-        // 让"这条为什么没写完"在滚动历史时也能一眼看出来
-        if (!isUser && message.stoppedByUser) {
-            StoppedNotice(modifier = Modifier.padding(top = 8.dp))
-        }
-
         if (showActions) {
             Spacer(Modifier.height(2.dp))
             MessageActions(
@@ -474,7 +362,7 @@ private fun UserMessageBlock(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                        if (selectionMode) SelectionContainer { body() } else body()
+                        body()
                     }
                     val files = message.attachments
                     if (files.isNotEmpty()) {
@@ -506,14 +394,8 @@ private fun UserMessageBlock(
 }
 
 @Composable
-private fun AssistantMessageBlock(message: Message, selectionMode: Boolean = false) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (selectionMode) {
-            SelectionContainer { AssistantMessageContent(message) }
-            return@Column
-        }
-        AssistantMessageContent(message)
-    }
+private fun AssistantMessageBlock(message: Message) {
+    AssistantMessageContent(message)
 }
 
 @Composable

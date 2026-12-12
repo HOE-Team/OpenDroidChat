@@ -351,7 +351,7 @@
     <!-- 导入对话 -->
     <string name="settings_section_data">Data</string>
     <string name="settings_import_conversations">Import conversations</string>
-    <string name="settings_import_conversations_desc">Restore conversations from supported provider exports (currently DeepSeek and ChatGPT zip exports)</string>
+    <string name="settings_import_conversations_desc">Restore conversations from supported provider exports</string>
     <string name="import_in_progress_title">Importing</string>
     <string name="import_in_progress_message">Parsing the export and writing to local storage…</string>
     <string name="import_done_title">Import complete</string>
@@ -399,9 +399,6 @@
     <string name="context_budget_hint_limit">Exceeds the current cap of %1$s. Enable “Allow a larger context budget” in the danger zone to go higher</string>
     <string name="chat_summary_collapse">Collapse</string>
     <string name="chat_summary_entry">Summarized conversation</string>
-    <string name="message_menu_select_text">Select text</string>
-    <string name="message_select_mode_hint">Long-press and drag to select part of the text</string>
-    <string name="message_select_mode_done">Done</string>
     <string name="code_block_language">Code</string>
     <string name="tts_speak">Read aloud</string>
     <string name="tts_stop">Stop reading</string>
