@@ -573,7 +573,18 @@ private fun ChatWorkspace(
                         onCancelEdit = viewModel::cancelEditing,
                         onEdit = viewModel::startEditing,
                         onRegenerate = viewModel::regenerateMessage,
-                        onCopy = { message -> copyMessage(context, message) },
+                        onCopy = { message ->
+                            if (com.hoeteam.opendroidchat.data.BlackMode.clipboardBlocked) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        message = context.getString(R.string.black_clipboard_blocked),
+                                        duration = SnackbarDuration.Short
+                                    )
+                                }
+                            } else {
+                                copyMessage(context, message)
+                            }
+                        },
                         onPreviewAttachment = { previewFile = it },
                         speakingMessageId = speakingMessageId,
                         onToggleSpeak = { messageId ->
@@ -879,6 +890,7 @@ private fun copyMessage(context: Context, message: Message) {
     }.trim()
 
     if (text.isEmpty()) return
+    if (com.hoeteam.opendroidchat.data.BlackMode.clipboardBlocked) return
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("OpenDroidChat", text))
 }

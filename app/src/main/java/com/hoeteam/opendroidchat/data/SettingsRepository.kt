@@ -123,6 +123,14 @@ class SettingsRepository private constructor(context: Context) {
         // 聊天列表的惯性甩动速度上限（dp/s）
         val SCROLL_FLING_SPEED = intPreferencesKey("scroll_fling_speed")
 
+        // 设置页"自定义您的隐私"提示条是否已被关闭
+        val PRIVACY_TIP_DISMISSED = booleanPreferencesKey("privacy_tip_dismissed")
+
+        // BLACK 模式：默认关闭；子项默认开启（只有总开关打开时才生效）
+        val BLACK_MODE = booleanPreferencesKey("black_mode")
+        val BLACK_MODE_SCREEN = booleanPreferencesKey("black_mode_screen")
+        val BLACK_MODE_CLIPBOARD = booleanPreferencesKey("black_mode_clipboard")
+
         // 程序功能开关：默认全部启用，关闭后隐藏对应入口
         val FEATURE_TTS = booleanPreferencesKey("feature_tts")
         val FEATURE_STT = booleanPreferencesKey("feature_stt")
@@ -555,7 +563,51 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
-    // 23. 程序功能开关（默认全部开启）
+    // 22.9 设置页隐私提示条（默认显示，关闭后不再出现）
+    val privacyTipDismissedFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.PRIVACY_TIP_DISMISSED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setPrivacyTipDismissed(dismissed: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.PRIVACY_TIP_DISMISSED] = dismissed }
+    }
+
+    // 23. BLACK 模式（默认关闭）
+    val blackModeEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.BLACK_MODE] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setBlackModeEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.BLACK_MODE] = enabled }
+    }
+
+    /** 禁止截屏 / 录屏 / 屏幕共享（同一个 Window 标志，因此合并为一项） */
+    val blackModeScreenFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.BLACK_MODE_SCREEN] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setBlackModeScreen(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.BLACK_MODE_SCREEN] = enabled }
+    }
+
+    /** 禁止剪贴板（本程序不写入、不读取） */
+    val blackModeClipboardFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.BLACK_MODE_CLIPBOARD] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setBlackModeClipboard(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[PreferencesKeys.BLACK_MODE_CLIPBOARD] = enabled }
+    }
+
+    /** 实际生效的截屏保护：总开关 + 子项都打开 */
+    val screenProtectionActiveFlow: Flow<Boolean> =
+        combine(blackModeEnabledFlow, blackModeScreenFlow) { enabled, screen -> enabled && screen }
+
+    /** 实际生效的剪贴板限制 */
+    val clipboardBlockedFlow: Flow<Boolean> =
+        combine(blackModeEnabledFlow, blackModeClipboardFlow) { enabled, blocked -> enabled && blocked }
+
+    // 24. 程序功能开关（默认全部开启）
     val ttsEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[PreferencesKeys.FEATURE_TTS] ?: true
     }.distinctUntilChanged()

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hoeteam.opendroidchat.R
+import com.hoeteam.opendroidchat.data.BlackMode
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
@@ -221,8 +222,10 @@ private fun CodeBlockView(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            clipboardManager.setText(AnnotatedString(code))
-                            copied = true
+                            if (!BlackMode.clipboardBlocked) {
+                                clipboardManager.setText(AnnotatedString(code))
+                                copied = true
+                            }
                         }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically

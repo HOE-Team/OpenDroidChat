@@ -448,4 +448,17 @@
     <string name="feature_stt_desc">Enter content by voice</string>
     <string name="feature_attachments_title">Files and images</string>
     <string name="feature_attachments_desc">Send images or files to the AI</string>
+    <string name="settings_black_mode">BLACK mode</string>
+    <string name="settings_black_mode_desc">Restrict screenshots, screen recording and the clipboard to reduce the risk of leaking sensitive content</string>
+    <string name="settings_black_mode_custom">Customize BLACK mode</string>
+    <string name="settings_black_mode_custom_desc">Choose which behaviours to restrict</string>
+    <string name="black_mode_title">Customize BLACK mode</string>
+    <string name="black_mode_screen_title">Block screenshots, recording and screen sharing</string>
+    <string name="black_mode_screen_desc">When enabled, this app\'s screens cannot be captured or recorded</string>
+    <string name="black_mode_clipboard_title">Block the clipboard</string>
+    <string name="black_mode_clipboard_desc">When enabled, this app will not write to or read from the clipboard</string>
+    <string name="black_clipboard_blocked">BLACK mode has disabled the clipboard</string>
+    <string name="settings_privacy_tip_title">Customize your privacy</string>
+    <string name="settings_privacy_tip_body">Go to Permissions &amp; privacy</string>
+    <string name="settings_privacy_tip_dismiss">Dismiss tip</string>
 </resources>

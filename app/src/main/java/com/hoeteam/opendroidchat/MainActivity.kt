@@ -8,6 +8,7 @@ package com.hoeteam.opendroidchat
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -76,6 +77,7 @@ import com.hoeteam.opendroidchat.ui.chat.ChatScreen
 import com.hoeteam.opendroidchat.ui.components.LegalConsentDialog
 import com.hoeteam.opendroidchat.ui.screens.ModelEditScreen
 import com.hoeteam.opendroidchat.ui.screens.ModelSettingsScreen
+import com.hoeteam.opendroidchat.ui.screens.BlackModeScreen
 import com.hoeteam.opendroidchat.ui.screens.FeaturesScreen
 import com.hoeteam.opendroidchat.ui.screens.ImportScreen
 import com.hoeteam.opendroidchat.ui.screens.PermissionsScreen
@@ -110,6 +112,23 @@ class MainActivity : AppCompatActivity() {
         // 预热 DataStore：在 Activity 创建时触发 DataStore 文件加载，
         // 确保第一个 Flow 订阅时数据已在内存中，避免冷启动 IO 延迟
         prewarmDataStore()
+
+        // BLACK 模式：截屏/录屏/屏幕共享共用 FLAG_SECURE；剪贴板限制是纯应用层开关
+        val blackModeRepo = SettingsRepository.get(this)
+        lifecycleScope.launch {
+            blackModeRepo.screenProtectionActiveFlow.collect { active ->
+                if (active) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            blackModeRepo.clipboardBlockedFlow.collect { blocked ->
+                com.hoeteam.opendroidchat.data.BlackMode.clipboardBlocked = blocked
+            }
+        }
 
         setContent {
             // 初始化主题 ViewModel
@@ -300,6 +319,7 @@ object Destinations {
     const val PERMISSIONS_SCREEN = "app_permissions"
     const val IMPORT_SCREEN = "import_conversations"
     const val FEATURES_SCREEN = "features"
+    const val BLACK_MODE_SCREEN = "black_mode"
     const val MCP_SCREEN = "mcp_servers"
     const val MCP_EDIT = "edit_mcp/{serverId}"
     const val ARG_MCP_SERVER_ID = "serverId"
@@ -483,6 +503,7 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
                     onNavigateToPermissions = { navController.navigate(Destinations.PERMISSIONS_SCREEN) },
                     onNavigateToImport = { navController.navigate(Destinations.IMPORT_SCREEN) },
                     onNavigateToFeatures = { navController.navigate(Destinations.FEATURES_SCREEN) },
+                    onNavigateToBlackMode = { navController.navigate(Destinations.BLACK_MODE_SCREEN) },
                     onNavigateToChat = { navigateToRootScreen(Destinations.CHAT_SCREEN) }, // 导航到 Chat
                     onBack = navigateBack
                 )
@@ -517,6 +538,11 @@ fun MainNavigation(themeViewModel: ThemeViewModel) {
             // 7.2 程序功能开关页
             composable(Destinations.FEATURES_SCREEN) {
                 FeaturesScreen(onBack = navigateBack)
+            }
+
+            // 7.3 自定义 BLACK 模式
+            composable(Destinations.BLACK_MODE_SCREEN) {
+                BlackModeScreen(onBack = navigateBack)
             }
 
             // 8. 法律性和免责声明页面

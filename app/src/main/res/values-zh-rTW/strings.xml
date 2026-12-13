@@ -448,4 +448,17 @@
     <string name="feature_stt_desc">使用語音的方式輸入內容</string>
     <string name="feature_attachments_title">檔案與圖片</string>
     <string name="feature_attachments_desc">向 AI 傳送圖片或檔案</string>
+    <string name="settings_black_mode">BLACK 模式</string>
+    <string name="settings_black_mode_desc">限制截圖、錄影與剪貼簿，降低敏感內容外洩的風險</string>
+    <string name="settings_black_mode_custom">自訂 BLACK 模式</string>
+    <string name="settings_black_mode_custom_desc">選擇具體要限制的行為</string>
+    <string name="black_mode_title">自訂 BLACK 模式</string>
+    <string name="black_mode_screen_title">禁止截圖、錄影與螢幕分享</string>
+    <string name="black_mode_screen_desc">開啟後本程式的介面不會被截圖或錄製</string>
+    <string name="black_mode_clipboard_title">禁止剪貼簿</string>
+    <string name="black_mode_clipboard_desc">開啟後本程式不會寫入或讀取剪貼簿內容</string>
+    <string name="black_clipboard_blocked">BLACK 模式已停用剪貼簿</string>
+    <string name="settings_privacy_tip_title">自訂您的隱私</string>
+    <string name="settings_privacy_tip_body">前往「權限和隱私」</string>
+    <string name="settings_privacy_tip_dismiss">關閉提示</string>
 </resources>

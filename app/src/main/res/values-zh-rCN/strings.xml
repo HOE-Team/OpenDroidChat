@@ -410,4 +410,17 @@
     <string name="feature_stt_desc">使用语音的方式输入内容</string>
     <string name="feature_attachments_title">文件与图片</string>
     <string name="feature_attachments_desc">向 AI 发送图片或文件</string>
+    <string name="settings_black_mode">BLACK 模式</string>
+    <string name="settings_black_mode_desc">限制截屏、录屏与剪贴板，降低敏感内容外泄的风险</string>
+    <string name="settings_black_mode_custom">自定义 BLACK 模式</string>
+    <string name="settings_black_mode_custom_desc">选择具体要限制的行为</string>
+    <string name="black_mode_title">自定义 BLACK 模式</string>
+    <string name="black_mode_screen_title">禁止截屏、录屏与屏幕共享</string>
+    <string name="black_mode_screen_desc">开启后本程序的界面不会被截图或录制</string>
+    <string name="black_mode_clipboard_title">禁止剪贴板</string>
+    <string name="black_mode_clipboard_desc">开启后本程序不会写入或读取剪贴板内容</string>
+    <string name="black_clipboard_blocked">BLACK 模式已禁用剪贴板</string>
+    <string name="settings_privacy_tip_title">自定义您的隐私</string>
+    <string name="settings_privacy_tip_body">转到「权限和隐私」</string>
+    <string name="settings_privacy_tip_dismiss">关闭提示</string>
 </resources>

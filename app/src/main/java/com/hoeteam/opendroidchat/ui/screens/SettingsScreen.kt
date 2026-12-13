@@ -21,7 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Security
@@ -35,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -79,6 +86,7 @@ fun SettingsScreen(
     onNavigateToPermissions: () -> Unit,
     onNavigateToImport: () -> Unit,
     onNavigateToFeatures: () -> Unit,
+    onNavigateToBlackMode: () -> Unit,
     onNavigateToChat: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -123,6 +131,13 @@ fun SettingsScreen(
     val allowInsecureHttp by settingsRepository.allowInsecureHttpFlow.collectAsState(initial = false)
     // 文件与图片功能是否启用：关闭后隐藏上传大小开关，但保留其取值
     val attachmentsEnabled by settingsRepository.attachmentsEnabledFlow.collectAsState(initial = true)
+    // BLACK 模式总开关：打开后才显示"自定义"入口
+    val blackModeEnabled by settingsRepository.blackModeEnabledFlow.collectAsState(initial = false)
+    // 顶部隐私提示条：关闭后不再出现
+    val privacyTipDismissed by settingsRepository.privacyTipDismissedFlow.collectAsState(initial = false)
+    val scrollState = rememberScrollState()
+    // "权限和隐私"分组在滚动内容里的偏移，提示条点击后滚到这里
+    var privacySectionOffset by remember { mutableIntStateOf(0) }
     val unlimitedUpload by settingsRepository.unlimitedUploadFlow.collectAsState(initial = false)
     var pendingDangerSetting by remember { mutableStateOf<DangerSetting?>(null) }
 
@@ -188,7 +203,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(bottom = 24.dp)
         ) {
             val warningText = getWarningText()
@@ -222,6 +237,19 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            if (!privacyTipDismissed) {
+                PrivacyTipBanner(
+                    onGo = {
+                        scope.launch {
+                            scrollState.animateScrollTo(privacySectionOffset.coerceAtLeast(0))
+                        }
+                    },
+                    onDismiss = {
+                        scope.launch { settingsRepository.setPrivacyTipDismissed(true) }
+                    }
+                )
             }
 
             // ===== 通用设置 =====
@@ -647,8 +675,50 @@ fun SettingsScreen(
             // ===== 权限和隐私 =====
             SettingsGroup(
                 title = stringResource(R.string.settings_section_permissions),
-                dividerVisible = true
+                dividerVisible = true,
+                modifier = Modifier.onGloballyPositioned { coordinates ->
+                    privacySectionOffset = coordinates.positionInParent().y.toInt()
+                }
             ) {
+                SettingsListItem(
+                    headline = stringResource(R.string.settings_black_mode),
+                    subhead = stringResource(R.string.settings_black_mode_desc),
+                    icon = Icons.Filled.VisibilityOff,
+                    onClick = {
+                        scope.launch {
+                            settingsRepository.setBlackModeEnabled(!blackModeEnabled)
+                        }
+                    },
+                    trailing = {
+                        Switch(
+                            checked = blackModeEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch { settingsRepository.setBlackModeEnabled(enabled) }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        )
+                    }
+                )
+
+                if (blackModeEnabled) {
+                    SettingsListItem(
+                        headline = stringResource(R.string.settings_black_mode_custom),
+                        subhead = stringResource(R.string.settings_black_mode_custom_desc),
+                        icon = Icons.Filled.Tune,
+                        onClick = onNavigateToBlackMode,
+                        trailing = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+                }
+
                 SettingsListItem(
                     headline = stringResource(R.string.settings_manage_permissions),
                     subhead = stringResource(R.string.settings_manage_permissions_desc),
@@ -1132,9 +1202,10 @@ private fun DangerRow(
 private fun SettingsGroup(
     title: String,
     dividerVisible: Boolean,
+    modifier: Modifier = Modifier,
     groupContent: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = Modifier.padding(top = 8.dp)) {
+    Column(modifier = modifier.padding(top = 8.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
@@ -1150,6 +1221,66 @@ private fun SettingsGroup(
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
+        }
+    }
+}
+
+/**
+ * 设置页顶部的绿色提示条：引导用户去看隐私设置。
+ * 右侧按钮关闭后写入偏好，之后不再出现。
+ */
+@Composable
+private fun PrivacyTipBanner(onGo: () -> Unit, onDismiss: () -> Unit) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val background = if (isDark) Color(0xFF17301F) else Color(0xFFDCEFDF)
+    val foreground = if (isDark) Color(0xFFB7E7C4) else Color(0xFF1B5E33)
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onGo
+            ),
+        shape = RoundedCornerShape(20.dp),
+        color = background
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Lightbulb,
+                contentDescription = null,
+                tint = foreground,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_privacy_tip_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = foreground
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.settings_privacy_tip_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = foreground.copy(alpha = 0.85f)
+                )
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.settings_privacy_tip_dismiss),
+                    tint = foreground.copy(alpha = 0.8f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
