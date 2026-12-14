@@ -1,0 +1,7 @@
+* Voice input (STT) with live transcription into the composer
+* Dedicated import screen with separate DeepSeek and ChatGPT import
+* ChatGPT export import (conversations.json, active branch only)
+* Feature toggles for read-aloud, voice input, files and images
+* BLACK mode: block screenshots, recording, screen sharing and clipboard writes
+* Native text selection in chat messages
+* Dismissible privacy tip in Settings

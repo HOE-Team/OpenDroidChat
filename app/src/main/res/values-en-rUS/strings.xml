@@ -456,7 +456,7 @@
     <string name="black_mode_screen_title">Block screenshots, recording and screen sharing</string>
     <string name="black_mode_screen_desc">When enabled, this app\'s screens cannot be captured or recorded</string>
     <string name="black_mode_clipboard_title">Block the clipboard</string>
-    <string name="black_mode_clipboard_desc">When enabled, this app will not write to or read from the clipboard</string>
+    <string name="black_mode_clipboard_desc">When enabled, this app will not write to the clipboard</string>
     <string name="black_clipboard_blocked">BLACK mode has disabled the clipboard</string>
     <string name="settings_privacy_tip_title">Customize your privacy</string>
     <string name="settings_privacy_tip_body">Go to Permissions &amp; privacy</string>

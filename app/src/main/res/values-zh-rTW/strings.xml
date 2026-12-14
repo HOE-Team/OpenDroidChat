@@ -456,7 +456,7 @@
     <string name="black_mode_screen_title">禁止截圖、錄影與螢幕分享</string>
     <string name="black_mode_screen_desc">開啟後本程式的介面不會被截圖或錄製</string>
     <string name="black_mode_clipboard_title">禁止剪貼簿</string>
-    <string name="black_mode_clipboard_desc">開啟後本程式不會寫入或讀取剪貼簿內容</string>
+    <string name="black_mode_clipboard_desc">開啟後本程式不會寫入剪貼簿內容</string>
     <string name="black_clipboard_blocked">BLACK 模式已停用剪貼簿</string>
     <string name="settings_privacy_tip_title">自訂您的隱私</string>
     <string name="settings_privacy_tip_body">前往「權限和隱私」</string>
