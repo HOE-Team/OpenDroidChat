@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hoeteam.opendroidchat.R
+import com.hoeteam.opendroidchat.data.BlackMode
 import com.hoeteam.opendroidchat.data.McpSegment
 import com.hoeteam.opendroidchat.data.Message
 import com.hoeteam.opendroidchat.data.attachments
@@ -138,7 +139,13 @@ internal fun ChatMessageItem(
                         else -> AssistantMessageBlock(message)
                     }
                 }
-                if (isEditing) content() else SelectionContainer { content() }
+                // BLACK 模式禁用剪贴板时不给选区：否则长按选中的"复制"由系统工具条完成，
+                // 绕过了应用层的所有拦截
+                if (isEditing || BlackMode.clipboardBlocked) {
+                    content()
+                } else {
+                    SelectionContainer { content() }
+                }
             }
         }
         if (showActions) {

@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hoeteam.opendroidchat.R
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import com.hoeteam.opendroidchat.data.BlackMode
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -177,6 +179,7 @@ private fun CodeBlockView(
     style: TextStyle,
     highlightsBuilder: Highlights.Builder
 ) {
+    val context = LocalContext.current
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -222,7 +225,13 @@ private fun CodeBlockView(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            if (!BlackMode.clipboardBlocked) {
+                            if (BlackMode.clipboardBlocked) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.black_clipboard_blocked,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
                                 clipboardManager.setText(AnnotatedString(code))
                                 copied = true
                             }
